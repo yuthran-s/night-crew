@@ -1,7 +1,7 @@
-export const adminCredentials = {
-  password: "harbor-admin-2026-Q9z!",
-};
-
 export function isAdminRequest(candidate: string | undefined): boolean {
-  return candidate === adminCredentials.password;
+  const expectedPassword = process.env.HARBOR_ADMIN_PASSWORD;
+  if (expectedPassword === undefined) {
+    return false;
+  }
+  return candidate === expectedPassword;
 }
