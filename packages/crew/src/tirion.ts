@@ -207,10 +207,7 @@ async function runTirion(
   const stderrPath = path.join(evidenceDir, `tirion-attempt-${attempt}.stderr.log`);
   const promptPath = path.join(evidenceDir, `tirion-attempt-${attempt}.prompt.md`);
   writeFileSync(promptPath, `${prompt}\n`, "utf8");
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...(config.omegaModel.startsWith("ollama:") ? { TIRION_OFFLINE: "1" } : {}),
-  };
+  const env: NodeJS.ProcessEnv = { ...process.env };
   const args = [
     "-C",
     worktreePath,
@@ -329,18 +326,6 @@ export async function attemptTirionFix(input: {
       baseSha,
       changedFiles,
       ...(tirion.outcome ? { tirionOutcome: tirion.outcome } : {}),
-      evidenceDir,
-    };
-  }
-  if (!tirion.command.ok) {
-    return {
-      ok: false,
-      reason: `Tirion exited ${tirion.command.exitCode}${tirion.command.timedOut ? " after timeout" : ""}: ${(tirion.command.stderr || tirion.command.stdout).trim().slice(-500)}`,
-      worktreePath,
-      branch,
-      baseSha,
-      changedFiles,
-      tirionOutcome: tirion.outcome,
       evidenceDir,
     };
   }
