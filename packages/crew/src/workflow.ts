@@ -232,7 +232,7 @@ function agentSpecs(modelId: string): { scout: AgentSpec; analyst: AgentSpec; ga
       tools: [],
       instructions: [
         "You are Gatekeeper, the independent release approver on Night Crew.",
-        "Approve only when local checks passed, the exploit no longer reproduces, the pull request's SonarQube quality gate is OK, the analysis revision matches the PR head, and no unresolved PR issues remain.",
+        "Approve only when local checks passed, the exploit no longer reproduces, the SonarCloud Code Analysis check run completed successfully for the PR head commit, the pull request's SonarQube quality gate is OK, and no unresolved PR issues remain.",
         "If any check is missing, timed out, or failed, block.",
         "Reply with ONE JSON object and nothing else:",
         '{"decision":"approve|block","rationale":"..."}',
@@ -669,9 +669,9 @@ function makeTools(
       }
       const gate = await sonar.waitForPullRequestGate(
         pr.prNumber,
-        pr.headSha,
         config.shift.sonarWaitSeconds,
         config.shift.sonarPollSeconds,
+        () => github.checkRunForCommit(pr.headSha),
       );
       let issues: Array<{ rule: string; file: string; line?: number; message: string }> = [];
       try {
@@ -689,8 +689,9 @@ function makeTools(
       );
       const evidenceText = [
         `SonarQube Cloud pull request gate: status=${gate.status} passed=${String(gate.passed)}`,
-        `PR #${pr.prNumber}, head ${pr.headSha.slice(0, 12)}, analysis revision ${gate.revision?.slice(0, 12) ?? "unknown"}`,
-        `Revision matches head: ${String(gate.revisionMatchesHead)}; timed out: ${String(gate.timedOut)}; polls: ${gate.polls}`,
+        `PR #${pr.prNumber}, head ${pr.headSha.slice(0, 12)}`,
+        `SonarCloud Code Analysis check run found for head: ${String(gate.revisionMatchesHead)}; check passed: ${String(gate.checkRunPassed)}`,
+        `Timed out: ${String(gate.timedOut)}; polls: ${gate.polls}`,
         ...conditionLines,
         `Unresolved PR issues: ${issues.length}${issues.length > 0 ? ` (${issues.map((item) => item.rule).join(", ")})` : ""}`,
       ].join("\n");

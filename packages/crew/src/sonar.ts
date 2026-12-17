@@ -46,11 +46,17 @@ export interface PullRequestGateResult {
   passed: boolean;
   status: string;
   conditions: SonarCondition[];
-  revision?: string;
   revisionMatchesHead: boolean;
+  checkRunPassed: boolean;
   polls: number;
   waitedSeconds: number;
   timedOut: boolean;
+}
+
+export interface HeadCheckStatus {
+  found: boolean;
+  completed: boolean;
+  passed: boolean;
 }
 
 interface SonarClientOptions {
@@ -113,11 +119,6 @@ function normalizeComponent(component: string): string {
 function compactBody(text: string): string {
   const normalized = text.replace(/\s+/g, " ").trim();
   return normalized.length > 500 ? `${normalized.slice(0, 500)}…` : normalized;
-}
-
-function revisionMatches(revision: string | undefined, headSha: string | undefined): boolean {
-  if (!revision || !headSha) return true;
-  return revision === headSha || revision.startsWith(headSha) || headSha.startsWith(revision);
 }
 
 export class SonarClient {
@@ -313,18 +314,25 @@ export class SonarClient {
     }
   }
 
-  async waitForPullRequestGate(pullRequest: number, headSha: string | undefined, timeoutSeconds: number, pollSeconds: number): Promise<PullRequestGateResult> {
+  async waitForPullRequestGate(
+    pullRequest: number,
+    timeoutSeconds: number,
+    pollSeconds: number,
+    headCheck: () => Promise<HeadCheckStatus>,
+  ): Promise<PullRequestGateResult> {
     const startedAt = Date.now();
     const deadline = startedAt + Math.max(1, timeoutSeconds) * 1000;
     const intervalMs = Math.max(1, pollSeconds) * 1000;
     let polls = 0;
     let lastGate: SonarQualityGate | null = null;
-    let lastAnalysis: SonarAnalysis | null = null;
-    let lastMatches = false;
+    let lastCheck: HeadCheckStatus = { found: false, completed: false, passed: false };
     for (;;) {
       polls += 1;
-      lastAnalysis = await this.latestAnalysis({ pullRequest });
-      lastMatches = revisionMatches(lastAnalysis?.revision, headSha);
+      try {
+        lastCheck = await headCheck();
+      } catch {
+        lastCheck = { found: false, completed: false, passed: false };
+      }
       let gate: SonarQualityGate | null = null;
       try {
         gate = await this.projectStatus({ pullRequest });
@@ -332,13 +340,26 @@ export class SonarClient {
         gate = null;
       }
       if (gate) lastGate = gate;
-      if (lastMatches && gate && gate.status !== "NONE" && gate.status !== "UNKNOWN") {
+      const checkKnown = lastCheck.found && lastCheck.completed;
+      if (gate !== null && gate.status !== "NONE" && gate.status !== "UNKNOWN" && checkKnown) {
         return {
-          passed: gate.status === "OK",
+          passed: lastCheck.passed && gate.status === "OK",
           status: gate.status,
           conditions: gate.conditions ?? [],
-          ...(lastAnalysis?.revision !== undefined ? { revision: lastAnalysis.revision } : {}),
-          revisionMatchesHead: lastMatches,
+          revisionMatchesHead: lastCheck.found,
+          checkRunPassed: lastCheck.passed,
+          polls,
+          waitedSeconds: Math.round((Date.now() - startedAt) / 1000),
+          timedOut: false,
+        };
+      }
+      if (lastCheck.found && lastCheck.completed && !lastCheck.passed && gate === null) {
+        return {
+          passed: false,
+          status: "CHECK_FAILED",
+          conditions: [],
+          revisionMatchesHead: true,
+          checkRunPassed: false,
           polls,
           waitedSeconds: Math.round((Date.now() - startedAt) / 1000),
           timedOut: false,
@@ -349,8 +370,8 @@ export class SonarClient {
           passed: false,
           status: lastGate?.status ?? "NONE",
           conditions: lastGate?.conditions ?? [],
-          ...(lastAnalysis?.revision !== undefined ? { revision: lastAnalysis.revision } : {}),
-          revisionMatchesHead: lastMatches,
+          revisionMatchesHead: lastCheck.found,
+          checkRunPassed: lastCheck.passed,
           polls,
           waitedSeconds: Math.round((Date.now() - startedAt) / 1000),
           timedOut: true,

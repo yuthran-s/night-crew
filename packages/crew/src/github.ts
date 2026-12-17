@@ -11,6 +11,20 @@ export interface GitHubPullRequest {
   mergedAt?: string;
 }
 
+export interface GitHubCheckRun {
+  id: number;
+  name: string;
+  status: string;
+  conclusion: string | null;
+  detailsUrl: string;
+}
+
+export interface GitHubCheckStatus {
+  found: boolean;
+  completed: boolean;
+  passed: boolean;
+}
+
 interface GitHubClientOptions {
   token: string;
   repository: string;
@@ -114,6 +128,36 @@ export class GitHubClient {
 
   async createIssueComment(prNumber: number, body: string): Promise<void> {
     await this.request("POST", `/repos/${this.repository}/issues/${prNumber}/comments`, { body });
+  }
+
+  async listCheckRuns(sha: string): Promise<GitHubCheckRun[]> {
+    const response = await this.request<{
+      check_runs?: Array<{
+        id: number;
+        name: string;
+        status: string;
+        conclusion: string | null;
+        details_url: string;
+      }>;
+    }>("GET", `/repos/${this.repository}/commits/${sha}/check-runs?per_page=100`);
+    return (response.check_runs ?? []).map((run) => ({
+      id: run.id,
+      name: run.name,
+      status: run.status,
+      conclusion: run.conclusion,
+      detailsUrl: run.details_url,
+    }));
+  }
+
+  async checkRunForCommit(sha: string): Promise<GitHubCheckStatus> {
+    const runs = await this.listCheckRuns(sha);
+    const sonar = runs.find((run) => run.name === "SonarCloud Code Analysis");
+    if (!sonar) return { found: false, completed: false, passed: false };
+    return {
+      found: true,
+      completed: sonar.status === "completed",
+      passed: sonar.conclusion === "success",
+    };
   }
 
   async mergePullRequest(prNumber: number, headSha: string, title: string, message: string): Promise<{ merged: boolean; sha?: string; message: string }> {

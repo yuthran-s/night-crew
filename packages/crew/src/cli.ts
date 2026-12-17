@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { ProviderRegistry, createProviderFromModel, runAgent } from "@future-agi/omega-core";
-import { candidateById, CANDIDATES } from "./catalog.js";
+import { candidateById, matchCandidate, CANDIDATES } from "./catalog.js";
 import { assertShiftConfig, ensureCrewDirectories, loadConfig } from "./config.js";
 import { runDrill } from "./drill.js";
 import { loadDotEnv } from "./env.js";
@@ -97,7 +97,7 @@ async function main(): Promise<void> {
     console.log(`Open findings: ${findings.length}`);
     const ledger = loadLedger(config);
     for (const finding of findings) {
-      const candidate = CANDIDATES.find((item) => item.fileHints.includes(finding.file));
+      const candidate = matchCandidate(finding);
       const status = candidate ? ledger.cases[candidate.id]?.status ?? "new" : "UNMAPPED";
       console.log(
         `${finding.severity.padEnd(9)} ${finding.rule} ${finding.file}${finding.line ? `:${finding.line}` : ""} -> ${candidate?.id ?? "UNMAPPED"} [${status}]  ${finding.message.slice(0, 100)}`,

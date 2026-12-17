@@ -17,6 +17,7 @@ export interface CandidateDefinition {
   probeId: ProbeId;
   ruleHints: readonly string[];
   fileHints: readonly string[];
+  lineHint?: number;
   fixScope: readonly string[];
   securityTestName?: string;
   contextNote: string;
@@ -43,6 +44,7 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
     probeId: "receipt-traversal",
     ruleHints: ["tssecurity:S2083", "jssecurity:S2083", "typescript:S8707"],
     fileHints: ["apps/harbor-api/src/app.ts"],
+    lineHint: 52,
     fixScope: ["apps/harbor-api/src/app.ts"],
     securityTestName: "receipt lookup cannot escape the receipts directory",
     contextNote: "The receipt route joins the request parameter onto the receipts directory and reads the result.",
@@ -109,19 +111,31 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
   },
   {
     id: "HARBOR-SAFE-01",
-    title: "Public asset read looks suspicious after basename normalization",
+    title: "Public asset read is allowlisted before open",
     probeId: "asset-path-control",
     ruleHints: ["tssecurity:S2083", "jssecurity:S2083"],
-    fileHints: ["apps/harbor-api/src/services/assetStore.ts", "apps/harbor-api/src/app.ts"],
+    fileHints: ["apps/harbor-api/src/app.ts"],
+    lineHint: 137,
     fixScope: [],
-    contextNote: "Public asset names are normalized with path.basename before the file is opened.",
+    contextNote: "The public asset route rejects every name outside an explicit allowlist before joining and reading the path.",
   },
 ];
 
 export function matchCandidate(finding: SonarFinding): CandidateDefinition | undefined {
   const byFile = CANDIDATES.filter((candidate) => candidate.fileHints.includes(finding.file));
-  const byFileAndRule = byFile.find((candidate) => candidate.ruleHints.includes(finding.rule));
-  if (byFileAndRule) return byFileAndRule;
+  const byFileAndRule = byFile.filter((candidate) => candidate.ruleHints.includes(finding.rule));
+  if (byFileAndRule.length > 1 && finding.line !== undefined) {
+    const withLine = byFileAndRule.filter((candidate) => candidate.lineHint !== undefined);
+    if (withLine.length > 0) {
+      return withLine.reduce((best, candidate) =>
+        Math.abs((candidate.lineHint ?? 0) - (finding.line ?? 0)) <
+        Math.abs((best.lineHint ?? 0) - (finding.line ?? 0))
+          ? candidate
+          : best,
+      );
+    }
+  }
+  if (byFileAndRule[0]) return byFileAndRule[0];
   if (byFile.length === 1) return byFile[0];
   return undefined;
 }
