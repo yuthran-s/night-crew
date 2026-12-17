@@ -151,7 +151,6 @@ function buildFixPrompt(
   previousFailure?: string,
 ): string {
   const allowed = [...candidate.fixScope, "apps/harbor-api/test/security.test.ts"].join(", ");
-  const testName = candidate.securityTestName ?? "";
   const failedSection = previousFailure
     ? `\nPrevious attempt failed validation: ${previousFailure}\nRefine the change so the checks below pass this time.\n`
     : "";
@@ -174,13 +173,9 @@ Success criteria:
 - Legitimate behavior still works.
 - TypeScript compiles and the behavior tests pass.
 - The SonarQube finding is actually removed: avoid sanitizers the taint engine may not recognize, and follow the recommended secure implementation above.
-- Run these checks before finishing:
-  - npm run typecheck
-  - npm run test:behavior
-  - node --import tsx --test --test-name-pattern "${testName}" apps/harbor-api/test/security.test.ts
-Do not run the full security suite; other cases are intentionally pending.
+Do not run shell commands or tests: the Night Crew wrapper runs npm run typecheck, npm run test:behavior and the targeted security regression test immediately after you finish, and feeds any failure back to you.
 Do not commit, push, install packages, edit dependencies, or touch files outside the allowed list.${failedSection}
-End with a short plain-text summary of what you changed and which checks passed.`;
+End with a short plain-text summary of what you changed.`;
 }
 
 interface TirionResultFile {
@@ -352,9 +347,10 @@ export async function attemptTirionFix(input: {
   const checks = await runChecks(config, worktreePath, candidate);
   writeFileSync(path.join(evidenceDir, `attempt-${attempt}.checks.log`), checks.output, "utf8");
   if (!checks.passed) {
+    const failureExcerpt = checks.output.slice(-1400);
     return {
       ok: false,
-      reason: checks.summary,
+      reason: `${checks.summary}\n${failureExcerpt}`,
       worktreePath,
       branch,
       baseSha,

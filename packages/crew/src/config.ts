@@ -105,7 +105,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): CrewConfig {
     tirion: {
       bin: env.TIRION_BIN ?? "tirion",
       timeoutSeconds: requireNumber(env.TIRION_TIMEOUT_SECONDS, 420),
-      maxFixAttempts: Math.max(1, Math.round(requireNumber(env.NIGHT_CREW_MAX_FIX_ATTEMPTS, 2))),
+      maxFixAttempts: Math.max(1, Math.round(requireNumber(env.NIGHT_CREW_MAX_FIX_ATTEMPTS, 3))),
     },
     shift: {
       maxHours: requireNumber(env.NIGHT_CREW_MAX_HOURS, 7),
