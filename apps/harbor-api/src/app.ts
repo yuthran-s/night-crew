@@ -123,7 +123,15 @@ app.post("/api/reports/calculate", (req: Request, res: Response) => {
 
 app.get("/dashboard", (req: Request, res: Response) => {
   const next = typeof req.query.next === "string" ? req.query.next : "/";
-  res.redirect(next);
+  
+  // Validate redirect destination against whitelist to prevent open redirects
+  const allowedRedirects: Record<string, string> = {
+    '/health': '/health',
+    '/': '/',
+  };
+  
+  const redirectPath = allowedRedirects[next] || '/';
+  res.redirect(redirectPath);
 });
 
 app.get("/api/admin/audit", (req: Request, res: Response) => {
