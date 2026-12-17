@@ -47,8 +47,8 @@ interface FormulaModule {
 }
 
 interface AdminModule {
-  adminPassword?: unknown;
-  isAdminRequest(password: string | undefined): boolean;
+  password?: unknown;
+  isAdminRequest(candidate: string | undefined): boolean;
 }
 
 interface ProbeModules {
@@ -279,7 +279,7 @@ async function runFormulaProbe(baseUrl: string): Promise<{ positive: GateResult[
 }
 
 async function runAdminProbe(baseUrl: string, admin: AdminModule): Promise<{ positive: GateResult[]; control: GateResult }> {
-  const literal = admin.adminPassword;
+  const literal = admin.password;
   const attempt = async (): Promise<GateResult> => {
     if (typeof literal !== "string" || literal.length < 12) {
       return {

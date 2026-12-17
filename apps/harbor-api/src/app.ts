@@ -15,67 +15,68 @@ const AUDIT_EVENTS = [
   { id: 3, event: "diagnostic.completed", vessel: "FV Tidewatch" },
 ];
 
-export function createApp(): Express {
-  const app = express();
-  app.disable("x-powered-by");
-  app.use(express.json({ limit: "32kb" }));
+// Route registration lives at module scope so SonarQube's Express entrypoint
+// model recognizes the handlers during taint analysis.
+const app = express();
+app.disable("x-powered-by");
+app.use(express.json({ limit: "32kb" }));
 
-  app.get("/health", (_req: Request, res: Response) => {
-    res.json({ ok: true, service: "harbor-api" });
-  });
+app.get("/health", (_req: Request, res: Response) => {
+  res.json({ ok: true, service: "harbor-api" });
+});
 
-  app.get("/api/receipts", (_req: Request, res: Response) => {
-    const receipts = readdirSync(RECEIPTS_DIR).sort((left, right) => left.localeCompare(right));
-    res.json({ receipts });
-  });
+app.get("/api/receipts", (_req: Request, res: Response) => {
+  const receipts = readdirSync(RECEIPTS_DIR).sort((left, right) => left.localeCompare(right));
+  res.json({ receipts });
+});
 
-  app.get("/api/receipts/:name", (req: Request, res: Response) => {
-    const name = req.params.name;
-    if (typeof name !== "string" || name.length === 0) {
-      res.status(400).json({ error: "receipt name is required" });
-      return;
-    }
-    try {
-      const receiptPath = path.join(RECEIPTS_DIR, name);
-      const content = readFileSync(receiptPath, "utf8");
-      res.json({ name, content });
-    } catch {
-      res.status(404).json({ error: "receipt not found" });
-    }
-  });
+app.get("/api/receipts/:name", (req: Request, res: Response) => {
+  const name = req.params.name;
+  if (typeof name !== "string" || name.length === 0) {
+    res.status(400).json({ error: "receipt name is required" });
+    return;
+  }
+  try {
+    const receiptPath = path.join(RECEIPTS_DIR, name);
+    const content = readFileSync(receiptPath, "utf8");
+    res.json({ name, content });
+  } catch {
+    res.status(404).json({ error: "receipt not found" });
+  }
+});
 
-  app.get("/api/diagnostics", (req: Request, res: Response) => {
-    const host = req.query.host;
-    if (typeof host !== "string" || host.length === 0) {
-      res.status(400).json({ error: "host is required" });
-      return;
-    }
-    try {
-      const output = execSync(`ping -c 1 ${host}`, { encoding: "utf8", timeout: 5_000 });
-      res.json({ host, reachable: true, output });
-    } catch {
-      res.status(502).json({ error: "diagnostic failed" });
-    }
-  });
+app.get("/api/diagnostics", (req: Request, res: Response) => {
+  const host = req.query.host;
+  if (typeof host !== "string" || host.length === 0) {
+    res.status(400).json({ error: "host is required" });
+    return;
+  }
+  try {
+    const output = execSync(`ping -c 1 ${host}`, { encoding: "utf8", timeout: 5_000 });
+    res.json({ host, reachable: true, output });
+  } catch {
+    res.status(502).json({ error: "diagnostic failed" });
+  }
+});
 
-  app.post("/api/webhooks/preview", async (req: Request, res: Response) => {
-    const url = typeof req.body?.url === "string" ? req.body.url : "";
-    if (url.length === 0) {
-      res.status(400).json({ error: "url is required" });
-      return;
-    }
-    try {
-      const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(3_000) });
-      const body = await response.text();
-      res.json({ url, httpStatus: response.status, body });
-    } catch {
-      res.status(502).json({ error: "webhook preview failed" });
-    }
-  });
+app.post("/api/webhooks/preview", async (req: Request, res: Response) => {
+  const url = typeof req.body?.url === "string" ? req.body.url : "";
+  if (url.length === 0) {
+    res.status(400).json({ error: "url is required" });
+    return;
+  }
+  try {
+    const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(3_000) });
+    const body = await response.text();
+    res.json({ url, httpStatus: response.status, body });
+  } catch {
+    res.status(502).json({ error: "webhook preview failed" });
+  }
+});
 
-  app.get("/greet", (req: Request, res: Response) => {
-    const name = typeof req.query.name === "string" ? req.query.name : "sailor";
-    res.type("html").send(`<!doctype html>
+app.get("/greet", (req: Request, res: Response) => {
+  const name = typeof req.query.name === "string" ? req.query.name : "sailor";
+  res.type("html").send(`<!doctype html>
 <html lang="en">
   <head><meta charset="utf-8"><title>Harbor Notes</title></head>
   <body>
@@ -85,53 +86,54 @@ export function createApp(): Express {
     </main>
   </body>
 </html>`);
-  });
+});
 
-  app.post("/api/reports/calculate", (req: Request, res: Response) => {
-    const formula = typeof req.body?.formula === "string" ? req.body.formula : "";
-    if (formula.length === 0) {
-      res.status(400).json({ error: "formula is required" });
-      return;
-    }
-    try {
-      const value = evaluateFormula(formula);
-      res.json({ formula, value });
-    } catch {
-      res.status(400).json({ error: "invalid formula" });
-    }
-  });
+app.post("/api/reports/calculate", (req: Request, res: Response) => {
+  const formula = typeof req.body?.formula === "string" ? req.body.formula : "";
+  if (formula.length === 0) {
+    res.status(400).json({ error: "formula is required" });
+    return;
+  }
+  try {
+    const value = evaluateFormula(formula);
+    res.json({ formula, value });
+  } catch {
+    res.status(400).json({ error: "invalid formula" });
+  }
+});
 
-  app.get("/api/admin/audit", (req: Request, res: Response) => {
-    if (!isAdminRequest(req.header("x-admin-password"))) {
-      res.status(401).json({ error: "unauthorized" });
-      return;
-    }
-    res.json({ events: AUDIT_EVENTS });
-  });
+app.get("/api/admin/audit", (req: Request, res: Response) => {
+  if (!isAdminRequest(req.header("x-admin-password"))) {
+    res.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  res.json({ events: AUDIT_EVENTS });
+});
 
-  app.get("/api/assets/:name", (req: Request, res: Response) => {
-    const name = req.params.name;
-    if (typeof name !== "string" || name.length === 0) {
-      res.status(400).json({ error: "asset name is required" });
-      return;
-    }
-    try {
-      const content = readPublicAsset(name);
-      res.type("text/plain").send(content);
-    } catch {
-      res.status(404).json({ error: "asset not found" });
-    }
-  });
+app.get("/api/assets/:name", (req: Request, res: Response) => {
+  const name = req.params.name;
+  if (typeof name !== "string" || name.length === 0) {
+    res.status(400).json({ error: "asset name is required" });
+    return;
+  }
+  try {
+    const content = readPublicAsset(name);
+    res.type("text/plain").send(content);
+  } catch {
+    res.status(404).json({ error: "asset not found" });
+  }
+});
 
-  app.post("/api/session", (_req: Request, res: Response) => {
-    const token = randomUUID();
-    setSessionCookie(res, token);
-    res.json({ ok: true, expiresIn: 3600 });
-  });
+app.post("/api/session", (_req: Request, res: Response) => {
+  const token = randomUUID();
+  setSessionCookie(res, token);
+  res.json({ ok: true, expiresIn: 3600 });
+});
 
-  app.use((_req: Request, res: Response) => {
-    res.status(404).json({ error: "not found" });
-  });
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({ error: "not found" });
+});
 
+export function createApp(): Express {
   return app;
 }

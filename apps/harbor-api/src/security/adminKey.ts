@@ -1,5 +1,5 @@
-export const adminPassword = "harbor-admin-2026-Q9z!";
+export const password = "harbor-admin-2026-Q9z!";
 
-export function isAdminRequest(password: string | undefined): boolean {
-  return password === adminPassword;
+export function isAdminRequest(candidate: string | undefined): boolean {
+  return candidate === password;
 }
