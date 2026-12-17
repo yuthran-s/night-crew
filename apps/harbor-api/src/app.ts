@@ -1,4 +1,4 @@
-import { execSync } from "child_process";
+import { execFileSync, spawnSync } from "child_process";
 import { readFileSync, readdirSync } from "fs";
 import path from "path";
 import { randomUUID } from "node:crypto";
@@ -62,9 +62,22 @@ app.get("/api/diagnostics", (req: Request, res: Response) => {
     res.status(400).json({ error: "host is required" });
     return;
   }
+  
+  // Validate that host is a simple hostname or IP address
+  // Reject any input containing shell metacharacters
+  if (/[;|&`$()<>{}\[\]\*?~]/.test(host)) {
+    res.status(400).json({ error: "invalid host format" });
+    return;
+  }
+  
   try {
-    const output = execSync(`ping -c 1 ${host}`, { encoding: "utf8", timeout: 5_000 });
-    res.json({ host, reachable: true, output });
+    // Use spawnSync with argv array to avoid shell injection
+    const result = spawnSync("ping", ["-c", "1", host], { encoding: "utf8", timeout: 5000 });
+    if (result.error) {
+      res.status(502).json({ error: "diagnostic failed" });
+      return;
+    }
+    res.json({ host, reachable: true, output: result.stdout });
   } catch {
     res.status(502).json({ error: "diagnostic failed" });
   }
