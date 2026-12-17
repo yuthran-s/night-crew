@@ -4,59 +4,89 @@
 
 Built for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift) with **Tirion** and **Omega**.
 
-Night Crew takes a SonarQube Cloud finding queue, treats every finding as a *lead*, verifies it with deterministic executable probes, sends only confirmed issues to **Tirion** for a minimal fix, and refuses to merge until the SonarQube Cloud pull-request quality gate reports `OK` for the exact PR head commit. Verified false positives are retired in SonarQube with their evidence. Anything inconclusive goes to a human with a comment and an honest morning report.
+Night Crew consumes a SonarQube Cloud finding queue, treats every finding as a *lead* until deterministic probes verify it, routes confirmed issues to **Tirion** for a minimal fix, and refuses to merge until the SonarQube pull-request gate and the `SonarCloud Code Analysis` check run both pass for the exact head commit. Verified false positives are retired in SonarQube with evidence. Inconclusive evidence goes to a human with a note instead of an automatic change.
 
-The bundled `apps/harbor-api` service is a small Node.js/TypeScript harbor-notes API with deliberate, realistic security defects. The crew is repairing it during the hackathon; the initial commit shows the vulnerable baseline, and the run log and PRs show the evidence trail.
+The bundled `apps/harbor-api` service is a small Node.js/TypeScript harbor-notes API with deliberate, realistic security defects and a couple of safe patterns that look suspicious. The initial commits hold the vulnerable baseline; the run log, evidence directory, PRs and SonarQube timeline show the repair work.
 
 ## The crew
 
 | Role | Runtime | Responsibility |
 | --- | --- | --- |
-| **Scout** | Omega agent | Reads a SonarQube lead and its surrounding code, names the untrusted input and dangerous path, and proposes the concrete check to settle it. |
-| **Analyst** | Omega agent | Independent verifier. Receives the Scout's scope and deterministic probe evidence and returns `true_positive`, `false_positive`, or `inconclusive` as JSON. Never edits code. |
-| **Fixer** | Tirion (`tirion --prompt`) | For confirmed issues only, edits the isolated worktree, runs the checks, and returns a short summary. Every code change is made by Tirion. |
-| **Gatekeeper** | Omega agent | Reads local checks and the SonarQube pull-request quality gate. Approves only if the exploit no longer reproduces, checks passed, the gate is `OK`, the analysis revision matches the PR head, and no unresolved PR issues remain. |
+| **Scout** | Omega agent | Reads the SonarQube lead and surrounding code, names the untrusted input and dangerous path, and proposes the concrete check that settles it. |
+| **Analyst** | Omega agent | Independent verifier. Receives Scout's scope and deterministic probe evidence and returns `true_positive`, `false_positive`, or `inconclusive` as JSON. Never edits code. |
+| **Fixer** | Tirion (`tirion --prompt`) | For confirmed issues only, edits an isolated git worktree, runs the required checks, and returns a short summary. Every production code change is made through Tirion. |
+| **Gatekeeper** | Omega agent | Reads local checks and SonarQube PR evidence. Approves only if the exploit no longer reproduces, checks passed, the SonarCloud check run for the PR head succeeded, the quality gate is `OK`, and no unresolved PR issues remain. |
 | **Scribe** | Omega agent | Writes the plain-English handover note in the morning report from recorded facts only. |
 
-The deterministic outer loop is an Omega workflow: every superstep is checkpointed atomically to `.night-crew/checkpoints/<case>.json`. A killed process resumes from the last saved step; finished steps do not run again. External side effects are idempotent: branch names are derived from case IDs, PR lookup is by head branch, merges use the expected head SHA, and SonarQube transitions are one-way.
+The deterministic outer loop is an Omega workflow. Every superstep is checkpointed atomically to `.night-crew/checkpoints/<case>.json` before the next step starts. A killed process resumes from the last saved step; completed steps do not run again. External effects are idempotent: branches derive from case IDs, PR lookup is by head branch, merges pin the expected head SHA, and SonarQube transitions are one-way.
 
-## How the verification works
+## What one case looks like
 
-SonarQube findings alone are treated as leads, never findings. Before a candidate can reach Tirion it must pass evidence gates modelled on an evidence-first security-review workflow:
+```mermaid
+flowchart LR
+  A[load_candidate] --> B[Scout agent]
+  B --> C[run_verification_probe]
+  C --> D[Analyst agent]
+  D --> E[record_verdict gate]
+  E -->|confirmed| F[fix_with_tirion]
+  E -->|false positive| X[comment + transition in SonarQube]
+  E -->|inconclusive| H[needs human]
+  F --> G[open_pull_request]
+  G --> P[wait_sonar_gate]
+  P --> K[Gatekeeper agent]
+  K --> M[merge_after_gate]
+  X --> R[record_issue_result]
+  H --> R
+  M --> R
+```
 
-1. **Positive proof** — a minimal deterministic probe demonstrates the effect (shell marker in command output, internal file contents, loopback-only response body, raw HTML in the rendered page, JavaScript execution side effect, cookie header missing flags, exported source key accepted by admin auth).
-2. **Negative control** — the same code path with the trust element removed or with a benign input does **not** show the protected effect (and legitimate behavior remains healthy).
-3. **Replay determinism** — the positive probe is replayed twice; inconsistent observations produce `inconclusive`, never a fix.
-4. **Scoped evidence** — the probe runs in a fresh child process against the exact checkout root and records the exact commands, outputs, and timestamps in `runs/evidence/<case>/`.
-5. **Independent release gate** — after Tirion's change, local typecheck/behavior/regression checks must pass, the original probe must no longer reproduce the effect, and SonarQube Cloud's PR quality gate must pass for the pushed head commit. Only then may Gatekeeper approve and the merge tool squash-merge.
+- **No blind fixes.** A candidate needs a positive proof, a negative control that does not show the protected effect, and two consistent replays before the workflow allows a fix. The `record_verdict` tool double-checks that the Analyst's verdict matches the deterministic evidence; a mismatch is routed to `needs_human`.
+- **No direct writes.** Scout, Analyst and Gatekeeper have `tools: []`. The only code-changing operation is the child-process call to Tirion inside `fix_with_tirion`; the wrapper rejects edits outside the case's allowlist before committing.
+- **No trust-based merge.** Gatekeeper is independent, but `merge_after_gate` also re-checks the deterministic booleans: gate passed, SonarCloud check run passed on the head SHA, zero unresolved PR issues, and `decision === "approve"`. A missing check blocks the merge.
+- **False positives are evidence too.** The allowlisted public-asset read is flagged as path traversal by static analysis, but the probe cannot escape the allowlist. The Analyst retires it and the tool posts the evidence as a SonarQube comment before transitioning it to **False Positive**.
 
-A false positive is equally valuable evidence: if the probe reproduces nothing while the control path works, the Analyst can retire it, and the tool posts the evidence as a SonarQube comment before transitioning the issue to **False Positive**. Inconclusive evidence is never auto-accepted.
+## Verification probes
 
-## Why the two tools work together
+The probes run in a fresh child process against the exact checkout root, drive the real HTTP surface, and write JSON evidence to `runs/evidence/<case>/probe-before.json`:
 
-- **SonarQube Cloud** is the system of record: issue intake (`/api/issues/search`), hotspot intake (`/api/hotspots/search`), comments and false-positive transitions, automatic PR analysis, and the pull-request quality gate (`/api/qualitygates/project_status`).
-- **Tirion** is the only component allowed to change production code. The `fix_with_tirion` workflow tool starts Tirion headlessly in a dedicated git worktree with `--mode build --access workspace --prompt-permission-mode fail-on-ask` and verifies the diff before committing or pushing.
-- **Omega** owns the team, the long-running shift, the persisted checkpoints, and the resume path. The crew runs for hours on its own; the log is written continuously to `runs/night-shift.log` and `runs/night-shift.jsonl`.
+| Case | SonarQube rule | Probe |
+| --- | --- | --- |
+| `HARBOR-CMD-01` | `tssecurity:S2076` | Shell marker through `/api/diagnostics?host=127.0.0.1; printf NIGHT_CREW_PWNED` vs legitimate loopback ping |
+| `HARBOR-PATH-01` | `tssecurity:S2083` | Encoded `../private/internal-notes.txt` request vs `sample-receipt.txt` |
+| `HARBOR-SSRF-01` | `tssecurity:S5144` | `/api/webhooks/preview` against a loopback-only internal endpoint vs a public path |
+| `HARBOR-XSS-01` | `tssecurity:S5131` | `<img onerror=...>` reflected into a `text/html` response vs benign name |
+| `HARBOR-REDIRECT-01` | `tssecurity:S5146` | `/dashboard?next=https://evil.example/phish` vs `/dashboard?next=/health` |
+| `HARBOR-EVAL-01` | `typescript:S1523` | `globalThis` assignment through `/api/reports/calculate` vs ordinary arithmetic |
+| `HARBOR-COOKIE-01` | `typescript:S2092`, `typescript:S3330` | `Set-Cookie` flags from `/api/session` (one fix resolves both findings) |
+| `HARBOR-SAFE-01` | `tssecurity:S2083` | Allowlisted public-asset route: traversal rejected, `welcome.txt` readable (false positive) |
 
-The SonarQube Cloud free plan provides automatic pull-request analysis against `main` (branch analysis is limited to `main`; Vortex is a separate paid annual add-on and is not enabled on this free organization). The crew therefore uses the public SonarQube Cloud Web API and PR quality gate directly, and can additionally use Tirion's Vortex connection when a paying environment provides one. `tirion vortex status` is safe to run before a shift in such an environment.
+The probe output includes a deterministic `evidenceVerdict` (`confirmed`, `not_reproduced`, or `inconclusive`) derived from the three gates. The `after` probe runs inside the worktree after Tirion's edit and must no longer observe the exploit.
+
+## SonarQube Cloud + Tirion + Omega
+
+- **SonarQube Cloud CI-based analysis** runs in `.github/workflows/sonar.yml` on pushes to `main` and pull requests targeting `main`. It analyses `apps/harbor-api/src` and `packages/crew/src`, uploads `coverage/lcov.info` from `npm run test:coverage`, and enables the full `tssecurity`/`jssecurity` taint rules. The free plan supports pull-request analysis into `main`; branch analysis and Vortex are paid features and are not required for this run.
+- **SonarQube is the system of record:** `sonar.ts` lists open issues and hotspots, reads PR issues and gate status, posts false-positive evidence comments, and transitions issues. Automatic analysis is disabled; CI-based analysis is used because it receives the full taint-rule set.
+- **Tirion is the only editor:** `tirion.ts` prepares a dedicated git worktree, calls `tirion --prompt --mode build --access workspace --prompt-permission-mode fail-on-ask --format result-json` with the verified evidence and Sonar-recognized fix instructions, validates changed files, runs typecheck/behavior/regression checks plus the after-probe, commits, and pushes.
+- **Omega is the team runtime:** `workflow.ts` builds the Scout → Analyst → Gatekeeper workflow with plain agent specs and deterministic tools; `shift.ts` schedules patrols and owns crash recovery; `logger.ts` saves each `workflow.checkpointed` event atomically and optionally pauses for the SIGKILL drill.
+- **GitHub is the release gate:** PR creation, labels, check-run lookup and guarded squash merge run through `github.ts`. The merge is pinned to the PR head SHA and allowed only after `SonarCloud Code Analysis` completes on that commit with the PR gate `OK` and zero unresolved PR issues.
+
+The app intentionally uses module-scope Express route registration because SonarQube's Express entrypoint model does not discover handlers registered inside a factory function. `createApp()` remains as a thin test accessor over the module-scope app.
 
 ## Quick start
 
-Requirements: Node.js **22.18+**, npm, Git, a local [Ollama](https://ollama.com) server with `qwen3-coder:30b`, and a SonarQube Cloud organization with this public repo imported (automatic analysis on).
+Requirements: Node.js **22.18+**, npm, Git, a local [Ollama](https://ollama.com) server with `qwen3-coder:30b`, and a SonarQube Cloud project with this public repo imported.
 
 ```bash
 git clone https://github.com/yuthran-s/night-crew.git
 cd night-crew
-npm install
-
-# Local model used by both Omega and Tirion
+npm ci
 ollama pull qwen3-coder:30b
 
-# Install Tirion (CLI only is enough)
-curl -fsSL https://raw.githubusercontent.com/tirioncode/tirion/main/install.sh | sh
+# Tirion CLI (desktop app not required)
+curl -fsSL https://raw.githubusercontent.com/tirioncode/tirion/main/install.sh | sh -s -- --no-app
 ```
 
-Configure Tirion for the same local model. The equivalent `~/.tirion/config/user-settings.toml` snippet is:
+Configure Tirion for the local model in `~/.tirion/config/user-settings.toml`:
 
 ```toml
 schema_version = 1
@@ -74,40 +104,38 @@ build = "night-crew-local"
 
 Copy `.env.example` to `.env` and fill in:
 
-- `SONAR_TOKEN` — SonarQube Cloud personal access token (`https://sonarcloud.io/account/security`).
-- `GITHUB_TOKEN` — token with `repo` contents and pull-requests write (a classic token with `repo` is fine for this public repo).
+- `SONAR_TOKEN` — SonarQube Cloud personal access token (`https://sonarcloud.io/account/security`), also stored as the `SONAR_TOKEN` GitHub Actions secret for this repo.
+- `GITHUB_TOKEN` — token with contents and pull-requests write (a classic token with `repo` is enough for this public repo).
 - Keep `SONAR_PROJECT_KEY=yuthran-s_night-crew`, `SONAR_ORGANIZATION=yuthran-s`, `GITHUB_REPOSITORY=yuthran-s/night-crew`.
-- For the unattended run, `NIGHT_CREW_AUTO_MERGE=true`, `NIGHT_CREW_MAX_HOURS=7`, `NIGHT_CREW_PATROL_MINUTES=35`.
-
-Never commit `.env`; it is ignored.
+- `.env` is ignored; never commit it.
 
 ### Smoke checks
 
 ```bash
 npm run typecheck
-npm run test:behavior      # Harbor API normal behavior (passes)
-npm run test:security      # regression tests that turn green as issues are fixed
-npm run sonar:status       # list live SonarQube findings and case mapping
-npm run smoke:omega        # one tiny Omega agent call on the configured model
+npm run test:behavior      # 10 normal-behavior tests (always green)
+npm run test:security      # regression tests; red on unfixed findings, green after fixes
+npm run test:coverage      # route coverage exercise used for SonarQube's lcov report
+npm run sonar:status       # gate, latest revision, open findings mapped to cases
+npm run smoke-omega        # one tiny Omega agent call on the configured model
+npm run verify -- HARBOR-CMD-01
 ```
-
-### Run the night shift
-
-```bash
-npm run shift
-```
-
-The shift starts a patrol immediately, resolves a resumable in-flight case if one exists, processes at most one case per patrol (rate-limited so a bad merge cannot cascade), and keeps running until `NIGHT_CREW_MAX_HOURS` elapses. Logs and checkpoints land in `runs/` and `.night-crew/`.
 
 ### Pull-the-plug drill
-
-The drill runs one case workflow, pauses at a checkpoint after a finished step, kills the child with `SIGKILL`, and resumes in a brand-new process from the saved checkpoint:
 
 ```bash
 npm run drill
 ```
 
-The log prints the last completed step and the first step run after resume; the "before" step must not appear twice. The demo video was recorded from this real drill.
+The drill selects a live pending SonarQube case, starts a child process, and lets it finish Scout, analysis and verification. The checkpoint writer saves `after_superstep` with completed nodes `[input, load_candidate, scout, run_verification_probe, analyst]` and next node `record_verdict`, writes `runs/drill-ready.json`, then blocks. The parent sends **SIGKILL**, confirms the signal and the checkpoint on disk, and starts a brand-new process (`drill-resume.ts`) that calls Omega's `runner.resume(...)`. The resumed run must not execute `analyst` or any other completed node again. `runs/drill-summary.json` records `killSignal`, `completedNodeIds`, `stepsAfterResume` and `repeatedStep`.
+
+### The unattended night shift
+
+```bash
+NIGHT_CREW_MAX_HOURS=7 NIGHT_CREW_PATROL_MINUTES=50 npm run shift
+```
+
+The shift resumes any in-flight checkpoint first, then runs a patrol loop: one eligible case per interval, heartbeats every ten minutes, a final main-branch gate check, and an automatic morning report. A case's PR workflow runs the repo's GitHub Actions Sonar scan with the `SONAR_TOKEN` secret; the agent waits for both the Sonar gate and the `SonarCloud Code Analysis` check run before merging. If a workflow step fails or a merge is blocked, the case is recorded as failed/blocked in the ledger and the shift continues. Process exits are handled; logs are written continuously to `runs/night-shift.log` (human) and `runs/night-shift.jsonl` (machine), with Omega events in `runs/omega-events.jsonl`.
 
 ### Morning report
 
@@ -115,44 +143,55 @@ The log prints the last completed step and the first step run after resume; the 
 npm run report
 ```
 
-Writes `reports/morning-report.md`, `reports/morning-report.html`, and `reports/summary.json` from the ledger, evidence, and Omega events. The report separates **fixed**, **rejected false positives**, **failed/blocked**, and **needs you**; if something went wrong it says so.
+Writes `reports/morning-report.md`, `reports/morning-report.html`, and `reports/summary.json` from the ledger, evidence, and fresh SonarQube gate status. The HTML report is a self-contained dark dashboard with stat cards, fixed/rejected/needs-you tables, and the pull-the-plug proof. The Scribe agent writes the short handover note from facts only; if its model call fails, a deterministic fallback note is used and reported.
 
 ## Repository layout
 
 ```text
-apps/harbor-api/            Real TypeScript service with the target defects and tests
-  data/                     Safe local fixtures (sample receipts, public asset, internal note)
-  src/                      HTTP routes and services
-  test/behavior.test.ts     Normal behavior tests
-  test/security.test.ts     Regression tests that pass after each verified fix
+apps/harbor-api/                  Real TypeScript Express service (the repaired target)
+  data/                           Safe local fixtures (sample receipt, public welcome, internal note)
+  src/app.ts                      Module-scope routes; the vulnerable-to-fixed surface
+  src/security/adminKey.ts        Reads HARBOR_ADMIN_PASSWORD at request time
+  src/services/formula.ts         Report formula parser
+  src/config.ts                   Data paths and port
+  test/behavior.test.ts           Normal behavior tests
+  test/security.test.ts           Regression tests that flip from red to green as findings are fixed
 packages/crew/src/
-  catalog.ts                Sonar finding → deterministic probe mapping
-  config.ts / env.ts        Configuration and .env loading
-  sonar.ts                  SonarQube Cloud Web API client + PR gate polling
-  github.ts                 PR, label, comment and guarded merge API
-  probes.ts / probe-runner  Deterministic verification probes (fresh child process)
-  tirion.ts                 Tirion headless runner, worktree isolation, diff/test validation
-  workflow.ts               Omega multi-agent workflow with checkpointing
-  ledger.ts / logger.ts     Durable case ledger and timestamped logs
-  report.ts                 Morning report, Markdown + HTML
-  shift.ts                  Long-running patrolled shift and resume logic
-  cli.ts                    npm script entry points
-runs/                       Real shift logs, evidence, and demo drill artifacts
-reports/                    Generated morning reports
+  catalog.ts                      Sonar finding -> case, probe, line hint, secure fix guidance
+  config.ts / env.ts              Configuration and .env loading
+  sonar.ts                        SonarQube Cloud API client, PR gate + check-run polling
+  github.ts                       PR, label, comment, check-run lookup, guarded merge
+  probes.ts / probe-runner.ts     Deterministic HTTP probes in a fresh child process
+  tirion.ts                       Worktree isolation, Tirion headless run, diff allowlist, checks, push
+  workflow.ts                     Omega Scout/Analyst/Gatekeeper workflow and tools
+  ledger.ts / logger.ts           Durable case ledger, atomic checkpoints, event logs
+  report.ts                       Morning report (Markdown + HTML) and Scribe call
+  shift.ts                        Patrolled shift scheduler and resume
+  drill.ts / drill-child.ts / drill-resume.ts   Real SIGKILL resume drill
+  cli.ts                          npm script entry points
+scripts/coverage-exercise.ts      Route coverage exercise for changed-line coverage
+.github/workflows/sonar.yml       SonarQube Cloud CI scan on main and PRs into main
+sonar-project.properties          Sonar project, source/test scopes, lcov path
+runs/                             Real shift log, Omega events, evidence, drill summary
+reports/                          Generated morning report artifacts
 ```
 
 ## Design decisions
 
-- **No silent fixes.** A SonarQube rule is a lead. The crew only fixes what a deterministic probe reproduces, and retires false positives with evidence.
-- **No direct edits by agents.** Scout, Analyst and Gatekeeper never have file-write tools. Tirion edits the code inside an isolated git worktree; the outer tool validates the changed-file allowlist before committing.
-- **No merge on trust.** Gatekeeper is independent, but the merge tool also re-checks the deterministic conditions (`gate.passed`, `revisionMatchesHead`, zero unresolved PR issues, and `decision === "approve"`).
-- **Crash-safe by construction.** Omega checkpoints every superstep before the next one starts. The checkpoint writer uses temp-file + rename. The active case pointer is a separate atomic file. Resume reads the saved checkpoint and only runs nodes with no recorded output.
-- **Honest morning report.** The Scribe is constrained to facts recorded in `reports/summary.json`; if a model call fails, the report falls back to a deterministic handover instead of inventing prose.
+- **Evidence before action.** Scout and Analyst are separate fresh agents; Analyst sees the Scout's scope and the deterministic probe output, not the other way around. A verdict without confirming evidence is not allowed to trigger a fix.
+- **Safe APIs over regex denylists.** `catalog.ts` carries the known-good remediation pattern for each case (argv-based commands, startup receipt map, URL protocol/host allowlist, plain-text greeting, redirect allowlist, arithmetic parser, env password, secure cookie flags). SonarQube's taint engine catches the original pattern and must accept the fixed pattern on the next PR scan.
+- **PR gate on the exact commit.** The repository relies on SonarQube Cloud's pull-request analysis into `main`; the poller waits for both `api/qualitygates/project_status?pullRequest=N` and GitHub's `SonarCloud Code Analysis` check run for the pushed head SHA. Merge uses `sha` in the GitHub API so a moved branch cannot merge unreviewed code.
+- **Crash safety without a second database.** Checkpoints are temp-file-and-rename JSON. Active-case pointer is a separate atomic file. Restart reads the active pointer, verifies the checkpoint exists, and calls Omega `resume`; a completed step's ID is never executed again. External operations are idempotent by case branch/PR lookup/head SHA.
+- **No hidden unsupported features.** The repo explicitly documents that Vortex and branch analysis require paid SonarCloud features; it uses the free plan's PR-into-main analysis and Sonar's Web API for the full loop. The feedback form records what worked and what was missing.
 
-## Verification observed during the hackathon
+## Verification recorded during the hackathon
 
-The actual six-hour run, pull-the-plug drill, SonarQube project link, morning report and 3-minute demo are linked from the [hackathon submission](https://www.wemakedevs.org/hackathons/nightshift). Final results and exact run timeline are published in `runs/` and `reports/`.
+The actual run artifacts live in `runs/` and `reports/`:
 
-## License
+- `runs/night-shift.log` / `runs/night-shift.jsonl` — shift timeline and every case event.
+- `runs/omega-events.jsonl` — superstep checkpoints and workflow events.
+- `runs/drill-summary.json` and `runs/drill-console.log` — SIGKILL time, saved checkpoint, resume steps, `repeatedStep: false`.
+- `runs/evidence/<case>/` — probe-before, verdict, Tirion prompt/result, diff, checks, probe-after, Sonar PR gate.
+- `reports/morning-report.html` / `.md` — the handover dashboard.
 
-Apache-2.0. See [LICENSE](LICENSE).
+Final run results and the demo video link are in the hackathon submission. See [LICENSE](LICENSE) (Apache-2.0).

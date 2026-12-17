@@ -40,7 +40,7 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
     securityTestName: "diagnostic host input cannot execute shell commands",
     contextNote: "The diagnostics route passes the host query parameter into execSync.",
     fixInstructions:
-      "Replace execSync with an argv-based child process call (execFileSync or spawnSync) using a fixed executable and ['-c','1', host]; validate host as a simple hostname or IP. Do not build a shell command string and do not rely only on regex stripping.",
+      "Remove the OS command entirely. Use Node's dns/promises lookup(host) from 'dns/promises' to resolve the supplied host, reject invalid hostnames, and return { host, reachable: true, output: `resolved ${result.address}` }; return 502 when lookup fails. Keep the response shape, make the handler async, and remove child_process imports. Do not launch ping or pass user input to any process API.",
   },
   {
     id: "HARBOR-PATH-01",
