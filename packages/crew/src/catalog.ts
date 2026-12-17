@@ -126,13 +126,13 @@ export function matchCandidate(finding: SonarFinding): CandidateDefinition | und
   const byFileAndRule = byFile.filter((candidate) => candidate.ruleHints.includes(finding.rule));
   if (byFileAndRule.length > 1 && finding.line !== undefined) {
     const withLine = byFileAndRule.filter((candidate) => candidate.lineHint !== undefined);
-    if (withLine.length > 0) {
-      return withLine.reduce((best, candidate) =>
-        Math.abs((candidate.lineHint ?? 0) - (finding.line ?? 0)) <
-        Math.abs((best.lineHint ?? 0) - (finding.line ?? 0))
-          ? candidate
-          : best,
-      );
+    const initial = withLine[0];
+    if (initial) {
+      return withLine.slice(1).reduce((best, candidate) => {
+        const candidateDistance = Math.abs((candidate.lineHint ?? 0) - (finding.line ?? 0));
+        const bestDistance = Math.abs((best.lineHint ?? 0) - (finding.line ?? 0));
+        return candidateDistance < bestDistance ? candidate : best;
+      }, initial);
     }
   }
   if (byFileAndRule[0]) return byFileAndRule[0];
