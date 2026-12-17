@@ -14,6 +14,7 @@
     "test": "node --import tsx --test apps/harbor-api/test/*.test.ts packages/crew/test/*.test.ts",
     "test:behavior": "node --import tsx --test apps/harbor-api/test/behavior.test.ts",
     "test:security": "node --import tsx --test apps/harbor-api/test/security.test.ts",
+    "test:coverage": "c8 --reporter=lcov --reporter=text --report-dir=coverage node --import tsx --test apps/harbor-api/test/behavior.test.ts",
     "start:harbor": "node --import tsx apps/harbor-api/src/server.ts",
     "sonar:status": "node --import tsx packages/crew/src/cli.ts sonar-status",
     "verify": "node --import tsx packages/crew/src/cli.ts verify",

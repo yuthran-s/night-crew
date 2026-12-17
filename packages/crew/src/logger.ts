@@ -64,7 +64,7 @@ export class CrewLog {
 
   constructor(
     config: CrewConfig,
-    readonly shiftId: string,
+    public shiftId: string,
   ) {
     this.jsonlPath = path.join(config.runsDir, "night-shift.jsonl");
     this.logPath = path.join(config.runsDir, "night-shift.log");
@@ -114,8 +114,8 @@ export function makeCheckpointSaver(
   config: CrewConfig,
   log: CrewLog,
   caseId: string,
-): (event: AgentWorkflowStreamEvent) => void {
-  return (event) => {
+): (event: AgentWorkflowStreamEvent) => Promise<void> {
+  return async (event) => {
     log.omegaEvent(event);
     if (event.kind !== "workflow.checkpointed" || !event.checkpoint) return;
     const checkpointPath = path.join(config.checkpointDir, `${safeFileToken(caseId)}.json`);
@@ -135,6 +135,29 @@ export function makeCheckpointSaver(
       completed: event.checkpoint.completedNodeIds.join(","),
       next: event.checkpoint.nextNodeIds.join(","),
     });
+    const pauseAfter = process.env.NIGHT_CREW_DRILL_PAUSE_AFTER;
+    if (
+      process.env.NIGHT_CREW_DRILL_PAUSE_ARMED === "1" &&
+      pauseAfter &&
+      event.checkpoint.completedNodeIds.includes(pauseAfter)
+    ) {
+      atomicWriteJson(path.join(config.runsDir, "drill-ready.json"), {
+        caseId,
+        completedNodeIds: event.checkpoint.completedNodeIds,
+        nextNodeIds: event.checkpoint.nextNodeIds,
+        superstep: event.checkpoint.superstep,
+        checkpointPath,
+        savedAt: saved.savedAt,
+      });
+      log.event("drill.pause_armed", {
+        caseId,
+        pauseAfter,
+        completed: event.checkpoint.completedNodeIds.join(","),
+        next: event.checkpoint.nextNodeIds.join(","),
+      });
+      // Hold the process here until the drill parent sends SIGKILL.
+      await new Promise<never>(() => {});
+    }
   };
 }
 

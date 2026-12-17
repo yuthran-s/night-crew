@@ -10,7 +10,7 @@ import { renderGreetingPage } from "../src/services/greeting.js";
 import { readReceipt } from "../src/services/receipts.js";
 import { previewWebhook } from "../src/services/webhooks.js";
 
-process.env.HARBOR_ADMIN_KEY = "test-admin-key-from-environment";
+process.env.HARBOR_ADMIN_PASSWORD = "test-admin-password-from-environment";
 
 async function withApp<T>(work: (baseUrl: string) => Promise<T>): Promise<T> {
   const server = createApp().listen(0, "127.0.0.1");
@@ -66,10 +66,10 @@ test("formula calculator refuses JavaScript beyond arithmetic", () => {
   assert.equal(evaluateFormula("(2 + 3) * 4"), 20);
 });
 
-test("admin API key comes from the environment, not source", async () => {
+test("admin credential comes from the environment, not source", async () => {
   await withApp(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/admin/audit`, {
-      headers: { "x-api-key": "test-admin-key-from-environment" },
+      headers: { "x-admin-password": "test-admin-password-from-environment" },
     });
     assert.equal(response.status, 200);
   });

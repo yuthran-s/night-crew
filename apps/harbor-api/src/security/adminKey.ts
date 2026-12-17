@@ -1,5 +1,5 @@
-export const ADMIN_API_KEY = "harbor-admin-key-2026";
+export const ADMIN_PASSWORD = "harbor-admin-2026-Q9z!";
 
-export function isAdminRequest(apiKey: string | undefined): boolean {
-  return apiKey === ADMIN_API_KEY;
+export function isAdminRequest(password: string | undefined): boolean {
+  return password === ADMIN_PASSWORD;
 }

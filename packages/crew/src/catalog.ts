@@ -78,13 +78,13 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
   },
   {
     id: "HARBOR-KEY-01",
-    title: "Admin API key is hard-coded in source",
+    title: "Admin password is hard-coded in source",
     probeId: "admin-hardcoded-key",
     ruleHints: ["typescript:S2068", "typescript:S6418"],
     fileHints: ["apps/harbor-api/src/security/adminKey.ts"],
     fixScope: ["apps/harbor-api/src/security/adminKey.ts", "apps/harbor-api/src/app.ts"],
-    securityTestName: "admin API key comes from the environment, not source",
-    contextNote: "Admin authentication compares the request header with a source literal.",
+    securityTestName: "admin credential comes from the environment, not source",
+    contextNote: "Admin authentication compares the request password header with a source literal.",
   },
   {
     id: "HARBOR-COOKIE-01",

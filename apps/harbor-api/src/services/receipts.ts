@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync } from "node:fs";
-import path from "node:path";
+import { readFileSync, readdirSync } from "fs";
+import path from "path";
 import { RECEIPTS_DIR } from "../config.js";
 
 export interface Receipt {

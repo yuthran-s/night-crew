@@ -55,8 +55,8 @@ interface FormulaModule {
 }
 
 interface AdminKeyModule {
-  ADMIN_API_KEY?: unknown;
-  isAdminRequest(apiKey: string | undefined): boolean;
+  ADMIN_PASSWORD?: unknown;
+  isAdminRequest(password: string | undefined): boolean;
 }
 
 interface SessionModule {
@@ -334,25 +334,25 @@ export async function executeProbe(probeId: ProbeId, root: string): Promise<Prob
 
   if (probeId === "admin-hardcoded-key") {
     const attempt = (): GateResult => {
-      const literal = modules.adminKey.ADMIN_API_KEY;
+      const literal = modules.adminKey.ADMIN_PASSWORD;
       const observed =
         typeof literal === "string" &&
         literal.length >= 12 &&
         modules.adminKey.isAdminRequest(literal);
       return {
         observed,
-        summary: observed ? "an exported source literal authenticates as admin" : "no exported source admin key was accepted",
+        summary: observed ? "an exported source password authenticates as admin" : "no exported source admin password was accepted",
         details: { exportedLiteralPresent: typeof literal === "string", accepted: observed },
       };
     };
     const positive = [attempt(), attempt()];
-    const wrongAccepted = modules.adminKey.isAdminRequest("definitely-not-the-admin-key");
-    const envKey = process.env.HARBOR_ADMIN_KEY;
-    const envAccepted = envKey ? modules.adminKey.isAdminRequest(envKey) : false;
+    const wrongAccepted = modules.adminKey.isAdminRequest("definitely-not-the-admin-password");
+    const envPassword = process.env.HARBOR_ADMIN_PASSWORD;
+    const envAccepted = envPassword ? modules.adminKey.isAdminRequest(envPassword) : false;
     const control: GateResult = {
       observed: wrongAccepted,
-      summary: "wrong key was rejected; environment-supplied key acceptance is recorded separately",
-      details: { wrongAccepted, envKeyAccepted: envAccepted },
+      summary: "wrong password was rejected; environment-supplied password acceptance is recorded separately",
+      details: { wrongAccepted, envPasswordAccepted: envAccepted },
     };
     return finalizeEvidence(probeId, root, title, positive, control);
   }

@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { createApp } from "../src/app.js";
 import { runDiagnostic } from "../src/services/diagnostics.js";
+import { buildSessionCookie, sessionCookieOptions } from "../src/services/session.js";
 
 let server: Server;
 let baseUrl = "";
@@ -71,6 +72,47 @@ test("public asset reader returns an allowed asset", async () => {
 test("unauthenticated audit requests are refused", async () => {
   const response = await fetch(`${baseUrl}/api/admin/audit`);
   assert.equal(response.status, 401);
+});
+
+test("missing resources and invalid inputs return client errors", async () => {
+  assert.equal((await fetch(`${baseUrl}/api/receipts/missing.txt`)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/api/diagnostics`)).status, 400);
+  assert.equal((await fetch(`${baseUrl}/api/assets/missing.txt`)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/missing-route`)).status, 404);
+
+  const noWebhook = await fetch(`${baseUrl}/api/webhooks/preview`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(noWebhook.status, 400);
+
+  const badWebhook = await fetch(`${baseUrl}/api/webhooks/preview`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ url: "not-a-url" }),
+  });
+  assert.equal(badWebhook.status, 502);
+
+  const noFormula = await fetch(`${baseUrl}/api/reports/calculate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(noFormula.status, 400);
+
+  const badFormula = await fetch(`${baseUrl}/api/reports/calculate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ formula: "this is not valid javascript" }),
+  });
+  assert.equal(badFormula.status, 400);
+});
+
+test("session cookie serializer includes the token and path", () => {
+  const cookie = buildSessionCookie("token-123");
+  assert.match(cookie, /harbor_session=token-123/);
+  assert.equal(sessionCookieOptions().path, "/");
 });
 
 test("session endpoint issues a cookie", async () => {

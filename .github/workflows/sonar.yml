@@ -33,6 +33,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Behavior tests with coverage
+        run: npm run test:coverage
+
       - name: Analyze with SonarQube Cloud
         uses: SonarSource/sonarqube-scan-action@v9.0.0
         env:

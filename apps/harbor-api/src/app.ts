@@ -6,7 +6,7 @@ import { runDiagnostic } from "./services/diagnostics.js";
 import { evaluateFormula } from "./services/formula.js";
 import { renderGreetingPage } from "./services/greeting.js";
 import { listReceipts, readReceipt } from "./services/receipts.js";
-import { buildSessionCookie } from "./services/session.js";
+import { setSessionCookie } from "./services/session.js";
 import { previewWebhook } from "./services/webhooks.js";
 
 const AUDIT_EVENTS = [
@@ -89,7 +89,7 @@ export function createApp(): Express {
   });
 
   app.get("/api/admin/audit", (req: Request, res: Response) => {
-    if (!isAdminRequest(req.header("x-api-key"))) {
+    if (!isAdminRequest(req.header("x-admin-password"))) {
       res.status(401).json({ error: "unauthorized" });
       return;
     }
@@ -112,7 +112,7 @@ export function createApp(): Express {
 
   app.post("/api/session", (_req: Request, res: Response) => {
     const token = randomUUID();
-    res.setHeader("Set-Cookie", buildSessionCookie(token));
+    setSessionCookie(res, token);
     res.json({ ok: true, expiresIn: 3600 });
   });
 
