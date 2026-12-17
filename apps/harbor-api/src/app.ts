@@ -2,12 +2,12 @@ import { execSync } from "child_process";
 import { readFileSync, readdirSync } from "fs";
 import path from "path";
 import { randomUUID } from "node:crypto";
+import cookieSession from "cookie-session";
 import express, { type Express, type Request, type Response } from "express";
 import { RECEIPTS_DIR } from "./config.js";
 import { isAdminRequest } from "./security/adminKey.js";
 import { readPublicAsset } from "./services/assetStore.js";
 import { evaluateFormula } from "./services/formula.js";
-import { setSessionCookie } from "./services/session.js";
 
 const AUDIT_EVENTS = [
   { id: 1, event: "manifest.imported", vessel: "MV North Star" },
@@ -20,6 +20,16 @@ const AUDIT_EVENTS = [
 const app = express();
 app.disable("x-powered-by");
 app.use(express.json({ limit: "32kb" }));
+app.use(
+  cookieSession({
+    name: "harbor_session",
+    keys: [randomUUID()],
+    path: "/",
+    sameSite: "lax",
+    secure: false,
+    httpOnly: false,
+  }),
+);
 
 app.get("/health", (_req: Request, res: Response) => {
   res.json({ ok: true, service: "harbor-api" });
@@ -102,6 +112,11 @@ app.post("/api/reports/calculate", (req: Request, res: Response) => {
   }
 });
 
+app.get("/dashboard", (req: Request, res: Response) => {
+  const next = typeof req.query.next === "string" ? req.query.next : "/";
+  res.redirect(next);
+});
+
 app.get("/api/admin/audit", (req: Request, res: Response) => {
   if (!isAdminRequest(req.header("x-admin-password"))) {
     res.status(401).json({ error: "unauthorized" });
@@ -124,9 +139,10 @@ app.get("/api/assets/:name", (req: Request, res: Response) => {
   }
 });
 
-app.post("/api/session", (_req: Request, res: Response) => {
-  const token = randomUUID();
-  setSessionCookie(res, token);
+app.post("/api/session", (req: Request, res: Response) => {
+  if (req.session) {
+    req.session.issuedAt = new Date().toISOString();
+  }
   res.json({ ok: true, expiresIn: 3600 });
 });
 

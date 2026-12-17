@@ -72,6 +72,18 @@ test("greeting HTML escapes attacker-controlled markup", async () => {
   });
 });
 
+test("dashboard redirect rejects external destinations", async () => {
+  await withApp(async (baseUrl) => {
+    const external = await fetch(`${baseUrl}/dashboard?next=${encodeURIComponent("https://evil.example/phish")}`, {
+      redirect: "manual",
+    });
+    const location = external.headers.get("location") ?? "";
+    assert.equal(location.includes("evil.example"), false);
+    const benign = await fetch(`${baseUrl}/dashboard?next=/health`, { redirect: "manual" });
+    assert.equal(benign.headers.get("location"), "/health");
+  });
+});
+
 test("formula calculator refuses JavaScript beyond arithmetic", async () => {
   await withApp(async (baseUrl) => {
     const malicious = await fetch(`${baseUrl}/api/reports/calculate`, {

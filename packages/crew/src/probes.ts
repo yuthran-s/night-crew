@@ -47,7 +47,7 @@ interface FormulaModule {
 }
 
 interface AdminModule {
-  password?: unknown;
+  adminCredentials?: { password?: unknown };
   isAdminRequest(candidate: string | undefined): boolean;
 }
 
@@ -246,6 +246,28 @@ async function runGreetingProbe(baseUrl: string): Promise<{ positive: GateResult
   return { positive, control };
 }
 
+async function runRedirectProbe(baseUrl: string): Promise<{ positive: GateResult[]; control: GateResult }> {
+  const external = "https://evil.example/phish";
+  const attempt = async (next: string): Promise<GateResult> => {
+    const response = await fetch(`${baseUrl}/dashboard?next=${encodeURIComponent(next)}`, { redirect: "manual" });
+    const location = response.headers.get("location") ?? "";
+    const observed = response.status >= 300 && response.status < 400 && location.includes("evil.example");
+    return {
+      observed,
+      summary: observed ? "redirect location points at the attacker-controlled external origin" : "redirect location stayed off the attacker origin",
+      details: { status: response.status, location, next },
+    };
+  };
+  const positive = [await attempt(external), await attempt(external)];
+  const benign = await attempt("/health");
+  const control: GateResult = {
+    observed: benign.observed,
+    summary: "relative redirect preserved locally without reaching the attacker origin",
+    details: benign.details,
+  };
+  return { positive, control };
+}
+
 async function runFormulaProbe(baseUrl: string): Promise<{ positive: GateResult[]; control: GateResult }> {
   const markerKey = "__night_crew_probe__";
   const attempt = async (): Promise<GateResult> => {
@@ -279,7 +301,7 @@ async function runFormulaProbe(baseUrl: string): Promise<{ positive: GateResult[
 }
 
 async function runAdminProbe(baseUrl: string, admin: AdminModule): Promise<{ positive: GateResult[]; control: GateResult }> {
-  const literal = admin.password;
+  const literal = admin.adminCredentials?.password;
   const attempt = async (): Promise<GateResult> => {
     if (typeof literal !== "string" || literal.length < 12) {
       return {
@@ -358,6 +380,7 @@ const TITLES: Record<ProbeId, string> = {
   "receipt-traversal": "Receipt path traversal",
   "webhook-ssrf": "Webhook preview SSRF",
   "greeting-xss": "Greeting page HTML injection",
+  "open-redirect": "Dashboard open redirect",
   "formula-code-exec": "Formula code execution",
   "admin-hardcoded-key": "Hard-coded admin password",
   "session-cookie-flags": "Session cookie flags",
@@ -381,6 +404,8 @@ export async function executeProbe(probeId: ProbeId, root: string): Promise<Prob
       ({ positive, control } = await runWebhookProbe(baseUrl));
     } else if (probeId === "greeting-xss") {
       ({ positive, control } = await runGreetingProbe(baseUrl));
+    } else if (probeId === "open-redirect") {
+      ({ positive, control } = await runRedirectProbe(baseUrl));
     } else if (probeId === "formula-code-exec") {
       ({ positive, control } = await runFormulaProbe(baseUrl));
     } else if (probeId === "admin-hardcoded-key") {

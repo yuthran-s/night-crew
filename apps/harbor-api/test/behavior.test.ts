@@ -74,6 +74,12 @@ test("unauthenticated audit requests are refused", async () => {
   assert.equal(response.status, 401);
 });
 
+test("dashboard keeps relative redirects local", async () => {
+  const response = await fetch(`${baseUrl}/dashboard?next=/health`, { redirect: "manual" });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), "/health");
+});
+
 test("missing resources and invalid inputs return client errors", async () => {
   assert.equal((await fetch(`${baseUrl}/api/receipts/missing.txt`)).status, 404);
   assert.equal((await fetch(`${baseUrl}/api/diagnostics`)).status, 400);
@@ -113,5 +119,5 @@ test("session endpoint issues a cookie", async () => {
   const response = await fetch(`${baseUrl}/api/session`, { method: "POST" });
   assert.equal(response.status, 200);
   const cookie = response.headers.get("set-cookie") ?? "";
-  assert.match(cookie, /harbor_session=[0-9a-f-]+/i);
+  assert.match(cookie, /harbor_session=[^;]+/i);
 });

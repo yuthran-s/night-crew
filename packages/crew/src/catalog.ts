@@ -5,6 +5,7 @@ export type ProbeId =
   | "receipt-traversal"
   | "webhook-ssrf"
   | "greeting-xss"
+  | "open-redirect"
   | "formula-code-exec"
   | "admin-hardcoded-key"
   | "session-cookie-flags"
@@ -67,6 +68,16 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
     contextNote: "The greeting route returns an HTML document assembled with the name query parameter.",
   },
   {
+    id: "HARBOR-REDIRECT-01",
+    title: "Dashboard redirect accepts external destinations",
+    probeId: "open-redirect",
+    ruleHints: ["tssecurity:S5146", "jssecurity:S5146", "typescript:S5146"],
+    fileHints: ["apps/harbor-api/src/app.ts"],
+    fixScope: ["apps/harbor-api/src/app.ts"],
+    securityTestName: "dashboard redirect rejects external destinations",
+    contextNote: "The dashboard route passes the next query parameter directly to res.redirect.",
+  },
+  {
     id: "HARBOR-EVAL-01",
     title: "Report formula evaluates arbitrary JavaScript",
     probeId: "formula-code-exec",
@@ -91,10 +102,10 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
     title: "Session cookie lacks browser security flags",
     probeId: "session-cookie-flags",
     ruleHints: ["typescript:S2092", "typescript:S3330"],
-    fileHints: ["apps/harbor-api/src/services/session.ts"],
-    fixScope: ["apps/harbor-api/src/services/session.ts"],
+    fileHints: ["apps/harbor-api/src/app.ts"],
+    fixScope: ["apps/harbor-api/src/app.ts"],
     securityTestName: "session cookies are HttpOnly, Secure and SameSite-protected",
-    contextNote: "The session endpoint calls res.cookie with harbor_session and only a path option.",
+    contextNote: "cookie-session is configured with secure and httpOnly disabled for harbor_session.",
   },
   {
     id: "HARBOR-SAFE-01",
