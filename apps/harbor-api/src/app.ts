@@ -1,4 +1,3 @@
-import { execSync } from "child_process";
 import { readFileSync, readdirSync } from "fs";
 import path from "path";
 import { randomUUID } from "node:crypto";
@@ -7,6 +6,7 @@ import express, { type Express, type Request, type Response } from "express";
 import { RECEIPTS_DIR, PUBLIC_DIR } from "./config.js";
 import { isAdminRequest } from "./security/adminKey.js";
 import { evaluateFormula } from "./services/formula.js";
+import * as dnsPromises from "dns/promises";
 
 const ASSET_ALLOWLIST: Record<string, true> = { "welcome.txt": true };
 
@@ -56,15 +56,23 @@ app.get("/api/receipts/:name", (req: Request, res: Response) => {
   }
 });
 
-app.get("/api/diagnostics", (req: Request, res: Response) => {
+app.get("/api/diagnostics", async (req: Request, res: Response) => {
   const host = req.query.host;
   if (typeof host !== "string" || host.length === 0) {
     res.status(400).json({ error: "host is required" });
     return;
   }
+  
+  // Validate host parameter to prevent command injection
+  const hostRegex = /^[a-zA-Z0-9.-]+$/;
+  if (!hostRegex.test(host)) {
+    res.status(400).json({ error: "invalid host format" });
+    return;
+  }
+  
   try {
-    const output = execSync(`ping -c 1 ${host}`, { encoding: "utf8", timeout: 5_000 });
-    res.json({ host, reachable: true, output });
+    const result = await dnsPromises.lookup(host);
+    res.json({ host, reachable: true, output: `resolved ${result.address}` });
   } catch {
     res.status(502).json({ error: "diagnostic failed" });
   }
