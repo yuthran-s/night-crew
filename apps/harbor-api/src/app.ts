@@ -62,8 +62,14 @@ app.get("/api/diagnostics", (req: Request, res: Response) => {
     res.status(400).json({ error: "host is required" });
     return;
   }
+  // Sanitize host input to prevent command injection
+  const sanitizedHost = host.replace(/[^a-zA-Z0-9.-]/g, '');
+  if (sanitizedHost.length === 0) {
+    res.status(400).json({ error: "invalid host format" });
+    return;
+  }
   try {
-    const output = execSync(`ping -c 1 ${host}`, { encoding: "utf8", timeout: 5_000 });
+    const output = execSync(`ping -c 1 ${sanitizedHost}`, { encoding: "utf8", timeout: 5_000 });
     res.json({ host, reachable: true, output });
   } catch {
     res.status(502).json({ error: "diagnostic failed" });
