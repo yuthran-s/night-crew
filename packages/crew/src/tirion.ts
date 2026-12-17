@@ -125,8 +125,8 @@ export async function prepareWorktree(config: CrewConfig, candidate: CandidateDe
   return { worktreePath, branch, baseSha };
 }
 
-async function listChangedFiles(worktreePath: string): Promise<string[]> {
-  const tracked = requireGit(await git(worktreePath, ["diff", "--name-only"]), "list modified files");
+async function listChangedFiles(worktreePath: string, baseSha: string): Promise<string[]> {
+  const tracked = requireGit(await git(worktreePath, ["diff", "--name-only", baseSha]), "list modified files");
   const untracked = requireGit(await git(worktreePath, ["ls-files", "--others", "--exclude-standard"]), "list untracked files");
   return [...new Set([...tracked.split("\n"), ...untracked.split("\n")].map((line) => line.trim()).filter(Boolean))].sort(
     (left, right) => left.localeCompare(right),
@@ -305,9 +305,9 @@ export async function attemptTirionFix(input: {
   const { worktreePath, branch, baseSha } = prepared;
   const prompt = buildFixPrompt(candidate, finding, verdict, attempt, input.previousFailure);
   const tirion = await runTirion(config, worktreePath, prompt, evidenceDir, attempt);
-  const changedFiles = await listChangedFiles(worktreePath);
+  const changedFiles = await listChangedFiles(worktreePath, baseSha);
   if (changedFiles.length > 0) {
-    const diff = await git(worktreePath, ["diff", "--no-color"]);
+    const diff = await git(worktreePath, ["diff", "--no-color", baseSha]);
     const untrackedDiffs: string[] = [];
     for (const file of changedFiles) {
       if (diff.stdout.includes(`diff --git a/${file} `)) continue;
@@ -344,35 +344,48 @@ export async function attemptTirionFix(input: {
       evidenceDir,
     };
   }
-  const stat = await git(worktreePath, ["diff", "--stat"]);
-  const add = await git(worktreePath, ["add", "--", ...changedFiles]);
-  if (!add.ok) {
-    return {
-      ok: false,
-      reason: `git add failed: ${add.stderr.trim().slice(0, 300)}`,
-      worktreePath,
-      branch,
-      baseSha,
-      changedFiles,
-      tirionOutcome: tirion.outcome,
-      evidenceDir,
-    };
-  }
+  const stat = await git(worktreePath, ["diff", "--stat", baseSha]);
   const message = `fix(security): ${candidate.title}\n\nNight-Crew-Case: ${candidate.id}\nNight-Crew-Verification: positive proof, negative control, replay\nSonar-Rule: ${finding.rule}`;
-  const commit = await git(worktreePath, ["commit", "-m", message.split("\n")[0] ?? candidate.title, "-m", message.split("\n").slice(2).join("\n")]);
-  if (!commit.ok) {
-    return {
-      ok: false,
-      reason: `git commit failed: ${commit.stderr.trim().slice(0, 300)}`,
-      worktreePath,
-      branch,
-      baseSha,
-      changedFiles,
-      tirionOutcome: tirion.outcome,
-      evidenceDir,
-    };
+  const currentHeadBeforeCommit = requireGit(await git(worktreePath, ["rev-parse", "HEAD"]), "rev-parse HEAD");
+  const statusBeforeCommit = requireGit(await git(worktreePath, ["status", "--porcelain"]), "git status");
+  let commitSha: string;
+  if (currentHeadBeforeCommit === baseSha || statusBeforeCommit.trim().length > 0) {
+    const add = await git(worktreePath, ["add", "--", ...changedFiles]);
+    if (!add.ok) {
+      return {
+        ok: false,
+        reason: `git add failed: ${add.stderr.trim().slice(0, 300)}`,
+        worktreePath,
+        branch,
+        baseSha,
+        changedFiles,
+        tirionOutcome: tirion.outcome,
+        evidenceDir,
+      };
+    }
+    const commit = await git(worktreePath, [
+      "commit",
+      "-m",
+      message.split("\n")[0] ?? candidate.title,
+      "-m",
+      message.split("\n").slice(2).join("\n"),
+    ]);
+    if (!commit.ok) {
+      return {
+        ok: false,
+        reason: `git commit failed: ${commit.stderr.trim().slice(0, 300)}`,
+        worktreePath,
+        branch,
+        baseSha,
+        changedFiles,
+        tirionOutcome: tirion.outcome,
+        evidenceDir,
+      };
+    }
+    commitSha = requireGit(await git(worktreePath, ["rev-parse", "HEAD"]), "rev-parse commit");
+  } else {
+    commitSha = currentHeadBeforeCommit;
   }
-  const commitSha = requireGit(await git(worktreePath, ["rev-parse", "HEAD"]), "rev-parse commit");
   if (config.shift.allowPush && !config.shift.dryRun) {
     const push = await git(worktreePath, ["push", "-u", "origin", branch]);
     if (!push.ok) {
