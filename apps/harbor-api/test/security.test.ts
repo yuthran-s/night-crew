@@ -64,9 +64,13 @@ test("webhook preview cannot fetch loopback-only endpoints", async () => {
 test("greeting HTML escapes attacker-controlled markup", async () => {
   await withApp(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/greet?name=${encodeURIComponent('<img src=x onerror="alert(1)">')}`);
+    const contentType = response.headers.get("content-type") ?? "";
     const html = await response.text();
-    assert.equal(html.includes("<img"), false);
-    assert.match(html, /&(lt|#60|#x3c);?/i);
+    const unsafeHtml = contentType.toLowerCase().includes("text/html") && html.includes("<img");
+    assert.equal(unsafeHtml, false);
+    if (contentType.toLowerCase().includes("text/html")) {
+      assert.match(html, /&(lt|#60|#x3c);?/i);
+    }
     const benign = await fetch(`${baseUrl}/greet?name=Captain`);
     assert.match(await benign.text(), /Hello, Captain!/);
   });

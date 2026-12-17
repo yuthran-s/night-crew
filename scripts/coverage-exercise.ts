@@ -37,6 +37,7 @@ async function main(): Promise<void> {
     await send(baseUrl, "/api/diagnostics");
     await send(baseUrl, "/api/diagnostics?host=127.0.0.1");
     await send(baseUrl, `/api/diagnostics?host=${encodeURIComponent("127.0.0.1; printf COVERAGE_PWNED")}`);
+    await send(baseUrl, `/api/diagnostics?host=${encodeURIComponent(";;;")}`);
 
     await send(baseUrl, "/api/webhooks/preview", {
       method: "POST",
@@ -47,6 +48,16 @@ async function main(): Promise<void> {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ url: "not-a-url" }),
+    });
+    await send(baseUrl, "/api/webhooks/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: "ftp://hooks.example.com/hook" }),
+    });
+    await send(baseUrl, "/api/webhooks/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url: "https://hooks.example.com/hook" }),
     });
     await send(baseUrl, "/api/webhooks/preview", {
       method: "POST",
@@ -81,6 +92,16 @@ async function main(): Promise<void> {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ formula: "40 + 2" }),
+    });
+    await send(baseUrl, "/api/reports/calculate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ formula: "10 - 4 / 2" }),
+    });
+    await send(baseUrl, "/api/reports/calculate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ formula: "-(2 + 3)" }),
     });
     await send(baseUrl, "/api/reports/calculate", {
       method: "POST",

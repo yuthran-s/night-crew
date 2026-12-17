@@ -96,7 +96,10 @@ export async function runDrill(config: CrewConfig, log: CrewLog): Promise<void> 
   if (!checkpointAfterKill) {
     throw new Error("checkpoint file disappeared after SIGKILL");
   }
-  console.log(`[Night Crew] drill: child killed by ${killed.signal ?? "signal"}; checkpoint ${checkpointAfterKill.checkpoint.phase} at superstep ${checkpointAfterKill.checkpoint.superstep} is on disk`);
+  if (killed.signal !== "SIGKILL") {
+    throw new Error(`drill child did not die from SIGKILL (signal=${killed.signal ?? "none"}, code=${killed.code ?? "none"})`);
+  }
+  console.log(`[Night Crew] drill: child killed by ${killed.signal}; checkpoint ${checkpointAfterKill.checkpoint.phase} at superstep ${checkpointAfterKill.checkpoint.superstep} is on disk`);
   log.event("drill.killed", {
     caseId: active.caseId,
     code: killed.code,
@@ -128,6 +131,7 @@ export async function runDrill(config: CrewConfig, log: CrewLog): Promise<void> 
     ranAt: new Date().toISOString(),
     checkpointCase: active.caseId,
     killedAfter: "analyst",
+    killSignal: killed.signal,
     resumedAt,
     repeatedStep,
     checkpoint: {

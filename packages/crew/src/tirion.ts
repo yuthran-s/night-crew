@@ -165,6 +165,7 @@ Verified root cause: ${verdict.rootCause}
 Positive proof: ${verdict.evidenceSummary}
 Negative control: ${verdict.negativeControl}
 Fix guidance: ${verdict.fixGuidance}
+Recommended secure implementation: ${candidate.fixInstructions}
 Context: ${candidate.contextNote}
 
 Allowed files to edit: ${allowed}. Prefer changing only the production source file; never weaken or delete a test.
@@ -172,6 +173,7 @@ Success criteria:
 - The concrete exploit no longer reproduces.
 - Legitimate behavior still works.
 - TypeScript compiles and the behavior tests pass.
+- The SonarQube finding is actually removed: avoid sanitizers the taint engine may not recognize, and follow the recommended secure implementation above.
 - Run these checks before finishing:
   - npm run typecheck
   - npm run test:behavior

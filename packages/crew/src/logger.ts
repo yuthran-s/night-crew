@@ -156,7 +156,9 @@ export function makeCheckpointSaver(
         next: event.checkpoint.nextNodeIds.join(","),
       });
       // Hold the process here until the drill parent sends SIGKILL.
-      await new Promise<never>(() => {});
+      await new Promise<never>(() => {
+        setInterval(() => {}, 60_000);
+      });
     }
   };
 }

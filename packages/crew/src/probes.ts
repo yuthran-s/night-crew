@@ -229,11 +229,17 @@ async function runGreetingProbe(baseUrl: string): Promise<{ positive: GateResult
   const payload = '<img src=x onerror="alert(1)">';
   const attempt = async (name: string): Promise<GateResult> => {
     const result = await requestJson(`${baseUrl}/greet?name=${encodeURIComponent(name)}`);
-    const observed = result.text.includes("<img");
+    const contentType = result.headers.get("content-type") ?? "";
+    const isHtml = contentType.toLowerCase().includes("text/html");
+    const observed = isHtml && result.text.includes("<img");
     return {
       observed,
-      summary: observed ? "raw HTML payload appeared in the rendered page" : "raw HTML payload did not appear",
-      details: { status: result.status, excerpt: truncate(result.text, 260) },
+      summary: observed
+        ? "raw HTML payload appeared in a text/html response"
+        : isHtml
+          ? "HTML payload was escaped in the HTML response"
+          : "non-HTML content type prevents script execution",
+      details: { status: result.status, contentType, excerpt: truncate(result.text, 260) },
     };
   };
   const positive = [await attempt(payload), await attempt(payload)];
