@@ -291,7 +291,7 @@ export class SonarClient {
 
   async latestAnalysis(options: { branch?: string; pullRequest?: number } = {}): Promise<SonarAnalysis | null> {
     try {
-      const response = await this.jsonRequest<AnalysesSearchResponse>("GET", "/api/projects/analyses/search", {
+      const response = await this.jsonRequest<AnalysesSearchResponse>("GET", "/api/project_analyses/search", {
         query: {
           project: this.projectKey,
           ps: 1,

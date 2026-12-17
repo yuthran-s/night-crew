@@ -4,8 +4,6 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { createApp } from "../src/app.js";
-import { runDiagnostic } from "../src/services/diagnostics.js";
-import { buildSessionCookie, sessionCookieOptions } from "../src/services/session.js";
 
 let server: Server;
 let baseUrl = "";
@@ -39,10 +37,12 @@ test("receipts list and sample receipt remain available", async () => {
   assert.match(receipt.content, /HARBOR_RECEIPT/);
 });
 
-test("diagnostics still report a reachable loopback host", () => {
-  const result = runDiagnostic("127.0.0.1");
-  assert.equal(result.reachable, true);
-  assert.ok(result.output.length > 0);
+test("diagnostics still report a reachable loopback host", async () => {
+  const response = await fetch(`${baseUrl}/api/diagnostics?host=127.0.0.1`);
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { reachable: boolean; output: string };
+  assert.equal(body.reachable, true);
+  assert.ok(body.output.length > 0);
 });
 
 test("greeting renders a benign name", async () => {
@@ -107,12 +107,6 @@ test("missing resources and invalid inputs return client errors", async () => {
     body: JSON.stringify({ formula: "this is not valid javascript" }),
   });
   assert.equal(badFormula.status, 400);
-});
-
-test("session cookie serializer includes the token and path", () => {
-  const cookie = buildSessionCookie("token-123");
-  assert.match(cookie, /harbor_session=token-123/);
-  assert.equal(sessionCookieOptions().path, "/");
 });
 
 test("session endpoint issues a cookie", async () => {

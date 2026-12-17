@@ -30,29 +30,29 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
     id: "HARBOR-CMD-01",
     title: "Shell metacharacters in diagnostic host",
     probeId: "diagnostics-shell",
-    ruleHints: ["jssecurity:S2076", "tssecurity:S2076"],
-    fileHints: ["apps/harbor-api/src/services/diagnostics.ts"],
-    fixScope: ["apps/harbor-api/src/services/diagnostics.ts"],
+    ruleHints: ["tssecurity:S2076", "jssecurity:S2076"],
+    fileHints: ["apps/harbor-api/src/app.ts"],
+    fixScope: ["apps/harbor-api/src/app.ts"],
     securityTestName: "diagnostic host input cannot execute shell commands",
-    contextNote: "The diagnostics route passes the host query parameter into a shell command.",
+    contextNote: "The diagnostics route passes the host query parameter into execSync.",
   },
   {
     id: "HARBOR-PATH-01",
     title: "Receipt name escapes the receipts directory",
     probeId: "receipt-traversal",
-    ruleHints: ["tssecurity:S2083", "typescript:S2083", "typescript:S8707"],
-    fileHints: ["apps/harbor-api/src/services/receipts.ts"],
-    fixScope: ["apps/harbor-api/src/services/receipts.ts"],
+    ruleHints: ["tssecurity:S2083", "jssecurity:S2083", "typescript:S8707"],
+    fileHints: ["apps/harbor-api/src/app.ts"],
+    fixScope: ["apps/harbor-api/src/app.ts"],
     securityTestName: "receipt lookup cannot escape the receipts directory",
-    contextNote: "Receipt names from the route are joined onto the receipts directory without containment checks.",
+    contextNote: "The receipt route joins the request parameter onto the receipts directory and reads the result.",
   },
   {
     id: "HARBOR-SSRF-01",
     title: "Webhook preview can reach internal endpoints",
     probeId: "webhook-ssrf",
-    ruleHints: ["jssecurity:S5144", "tssecurity:S5144"],
-    fileHints: ["apps/harbor-api/src/services/webhooks.ts"],
-    fixScope: ["apps/harbor-api/src/services/webhooks.ts"],
+    ruleHints: ["tssecurity:S5144", "jssecurity:S5144", "tssecurity:S7044"],
+    fileHints: ["apps/harbor-api/src/app.ts"],
+    fixScope: ["apps/harbor-api/src/app.ts"],
     securityTestName: "webhook preview cannot fetch loopback-only endpoints",
     contextNote: "The webhook preview route fetches a caller-provided URL without destination policy.",
   },
@@ -60,9 +60,9 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
     id: "HARBOR-XSS-01",
     title: "Greeting page reflects attacker HTML",
     probeId: "greeting-xss",
-    ruleHints: ["tssecurity:S5131", "typescript:S5131", "typescript:S5247"],
-    fileHints: ["apps/harbor-api/src/services/greeting.ts", "apps/harbor-api/src/app.ts"],
-    fixScope: ["apps/harbor-api/src/services/greeting.ts", "apps/harbor-api/src/app.ts"],
+    ruleHints: ["tssecurity:S5131", "jssecurity:S5131", "typescript:S5131", "typescript:S5247"],
+    fileHints: ["apps/harbor-api/src/app.ts"],
+    fixScope: ["apps/harbor-api/src/app.ts"],
     securityTestName: "greeting HTML escapes attacker-controlled markup",
     contextNote: "The greeting route returns an HTML document assembled with the name query parameter.",
   },
@@ -70,7 +70,7 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
     id: "HARBOR-EVAL-01",
     title: "Report formula evaluates arbitrary JavaScript",
     probeId: "formula-code-exec",
-    ruleHints: ["typescript:S1523", "typescript:S4517", "jssecurity:S1523"],
+    ruleHints: ["typescript:S1523", "jssecurity:S1523", "tssecurity:S5334"],
     fileHints: ["apps/harbor-api/src/services/formula.ts"],
     fixScope: ["apps/harbor-api/src/services/formula.ts"],
     securityTestName: "formula calculator refuses JavaScript beyond arithmetic",
@@ -82,7 +82,7 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
     probeId: "admin-hardcoded-key",
     ruleHints: ["typescript:S2068", "typescript:S6418"],
     fileHints: ["apps/harbor-api/src/security/adminKey.ts"],
-    fixScope: ["apps/harbor-api/src/security/adminKey.ts", "apps/harbor-api/src/app.ts"],
+    fixScope: ["apps/harbor-api/src/security/adminKey.ts"],
     securityTestName: "admin credential comes from the environment, not source",
     contextNote: "Admin authentication compares the request password header with a source literal.",
   },
@@ -91,30 +91,28 @@ export const CANDIDATES: readonly CandidateDefinition[] = [
     title: "Session cookie lacks browser security flags",
     probeId: "session-cookie-flags",
     ruleHints: ["typescript:S2092", "typescript:S3330"],
-    fileHints: ["apps/harbor-api/src/services/session.ts", "apps/harbor-api/src/app.ts"],
-    fixScope: ["apps/harbor-api/src/services/session.ts", "apps/harbor-api/src/app.ts"],
+    fileHints: ["apps/harbor-api/src/services/session.ts"],
+    fixScope: ["apps/harbor-api/src/services/session.ts"],
     securityTestName: "session cookies are HttpOnly, Secure and SameSite-protected",
-    contextNote: "The session endpoint writes a Set-Cookie header for harbor_session.",
+    contextNote: "The session endpoint calls res.cookie with harbor_session and only a path option.",
   },
   {
     id: "HARBOR-SAFE-01",
     title: "Public asset read looks suspicious after basename normalization",
     probeId: "asset-path-control",
-    ruleHints: ["tssecurity:S2083", "typescript:S2083"],
-    fileHints: ["apps/harbor-api/src/services/assetStore.ts"],
+    ruleHints: ["tssecurity:S2083", "jssecurity:S2083"],
+    fileHints: ["apps/harbor-api/src/services/assetStore.ts", "apps/harbor-api/src/app.ts"],
     fixScope: [],
     contextNote: "Public asset names are normalized with path.basename before the file is opened.",
   },
 ];
 
 export function matchCandidate(finding: SonarFinding): CandidateDefinition | undefined {
-  const byFileAndRule = CANDIDATES.find(
-    (candidate) =>
-      candidate.fileHints.includes(finding.file) &&
-      (candidate.ruleHints.includes(finding.rule) || candidate.ruleHints.length === 0),
-  );
+  const byFile = CANDIDATES.filter((candidate) => candidate.fileHints.includes(finding.file));
+  const byFileAndRule = byFile.find((candidate) => candidate.ruleHints.includes(finding.rule));
   if (byFileAndRule) return byFileAndRule;
-  return CANDIDATES.find((candidate) => candidate.fileHints.includes(finding.file));
+  if (byFile.length === 1) return byFile[0];
+  return undefined;
 }
 
 export function candidateById(caseId: string): CandidateDefinition | undefined {

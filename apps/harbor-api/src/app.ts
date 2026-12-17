@@ -1,13 +1,13 @@
+import { execSync } from "child_process";
+import { readFileSync, readdirSync } from "fs";
+import path from "path";
 import { randomUUID } from "node:crypto";
 import express, { type Express, type Request, type Response } from "express";
+import { RECEIPTS_DIR } from "./config.js";
 import { isAdminRequest } from "./security/adminKey.js";
 import { readPublicAsset } from "./services/assetStore.js";
-import { runDiagnostic } from "./services/diagnostics.js";
 import { evaluateFormula } from "./services/formula.js";
-import { renderGreetingPage } from "./services/greeting.js";
-import { listReceipts, readReceipt } from "./services/receipts.js";
 import { setSessionCookie } from "./services/session.js";
-import { previewWebhook } from "./services/webhooks.js";
 
 const AUDIT_EVENTS = [
   { id: 1, event: "manifest.imported", vessel: "MV North Star" },
@@ -25,7 +25,8 @@ export function createApp(): Express {
   });
 
   app.get("/api/receipts", (_req: Request, res: Response) => {
-    res.json({ receipts: listReceipts() });
+    const receipts = readdirSync(RECEIPTS_DIR).sort((left, right) => left.localeCompare(right));
+    res.json({ receipts });
   });
 
   app.get("/api/receipts/:name", (req: Request, res: Response) => {
@@ -35,21 +36,23 @@ export function createApp(): Express {
       return;
     }
     try {
-      const receipt = readReceipt(name);
-      res.json(receipt);
+      const receiptPath = path.join(RECEIPTS_DIR, name);
+      const content = readFileSync(receiptPath, "utf8");
+      res.json({ name, content });
     } catch {
       res.status(404).json({ error: "receipt not found" });
     }
   });
 
   app.get("/api/diagnostics", (req: Request, res: Response) => {
-    const host = typeof req.query.host === "string" ? req.query.host.trim() : "";
-    if (host.length === 0) {
+    const host = req.query.host;
+    if (typeof host !== "string" || host.length === 0) {
       res.status(400).json({ error: "host is required" });
       return;
     }
     try {
-      res.json(runDiagnostic(host));
+      const output = execSync(`ping -c 1 ${host}`, { encoding: "utf8", timeout: 5_000 });
+      res.json({ host, reachable: true, output });
     } catch {
       res.status(502).json({ error: "diagnostic failed" });
     }
@@ -62,8 +65,9 @@ export function createApp(): Express {
       return;
     }
     try {
-      const preview = await previewWebhook(url);
-      res.json(preview);
+      const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(3_000) });
+      const body = await response.text();
+      res.json({ url, httpStatus: response.status, body });
     } catch {
       res.status(502).json({ error: "webhook preview failed" });
     }
@@ -71,7 +75,16 @@ export function createApp(): Express {
 
   app.get("/greet", (req: Request, res: Response) => {
     const name = typeof req.query.name === "string" ? req.query.name : "sailor";
-    res.type("html").send(renderGreetingPage(name));
+    res.type("html").send(`<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"><title>Harbor Notes</title></head>
+  <body>
+    <main>
+      <h1>Hello, ${name}!</h1>
+      <p>Fair winds and calm tides.</p>
+    </main>
+  </body>
+</html>`);
   });
 
   app.post("/api/reports/calculate", (req: Request, res: Response) => {
