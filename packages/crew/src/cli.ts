@@ -158,7 +158,11 @@ async function main(): Promise<void> {
   throw new Error(`Unknown command: ${command}`);
 }
 
-main().catch((error: unknown) => {
-  console.error(`Night Crew CLI error: ${errText(error)}`);
-  process.exit(1);
-});
+main()
+  .then(() => {
+    process.exit(0);
+  })
+  .catch((error: unknown) => {
+    console.error(`Night Crew CLI error: ${errText(error)}`);
+    process.exit(1);
+  });

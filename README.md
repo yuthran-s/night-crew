@@ -14,7 +14,7 @@ The bundled `apps/harbor-api` service is a small Node.js/TypeScript harbor-notes
 | --- | --- | --- |
 | **Scout** | Omega agent | Reads the SonarQube lead and surrounding code, names the untrusted input and dangerous path, and proposes the concrete check that settles it. |
 | **Analyst** | Omega agent | Independent verifier. Receives Scout's scope and deterministic probe evidence and returns `true_positive`, `false_positive`, or `inconclusive` as JSON. Never edits code. |
-| **Fixer** | Tirion (`tirion --prompt`) | For confirmed issues only, edits an isolated git worktree, runs the required checks, and returns a short summary. Every production code change is made through Tirion. |
+| **Fixer** | Tirion (`tirion --prompt`) | For confirmed issues only, edits an isolated git worktree and returns a patch summary. Every production code change is made through Tirion; the Night Crew wrapper validates the diff and runs typecheck/behavior/regression checks. |
 | **Gatekeeper** | Omega agent | Reads local checks and SonarQube PR evidence. Approves only if the exploit no longer reproduces, checks passed, the SonarCloud check run for the PR head succeeded, the quality gate is `OK`, and no unresolved PR issues remain. |
 | **Scribe** | Omega agent | Writes the plain-English handover note in the morning report from recorded facts only. |
 
