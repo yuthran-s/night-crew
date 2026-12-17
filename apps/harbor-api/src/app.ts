@@ -8,6 +8,24 @@ import { isAdminRequest } from "./security/adminKey.js";
 import { evaluateFormula } from "./services/formula.js";
 import * as dnsPromises from "dns/promises";
 
+// Pre-load receipt names and contents at module startup to prevent path traversal attacks
+const RECEIPT_CONTENTS: Record<string, string> = {};
+{
+  const receiptFiles = readdirSync(RECEIPTS_DIR);
+  for (const fileName of receiptFiles) {
+    try {
+      const fullPath = path.join(RECEIPTS_DIR, fileName);
+      // Only load files directly in the receipts directory (no subdirectories)
+      if (path.resolve(fullPath).startsWith(path.resolve(RECEIPTS_DIR))) {
+        RECEIPT_CONTENTS[fileName] = readFileSync(fullPath, "utf8");
+      }
+    } catch (e) {
+      // Skip unreadable files
+      continue;
+    }
+  }
+}
+
 const ASSET_ALLOWLIST: Record<string, true> = { "welcome.txt": true };
 
 const AUDIT_EVENTS = [
@@ -47,13 +65,14 @@ app.get("/api/receipts/:name", (req: Request, res: Response) => {
     res.status(400).json({ error: "receipt name is required" });
     return;
   }
-  try {
-    const receiptPath = path.join(RECEIPTS_DIR, name);
-    const content = readFileSync(receiptPath, "utf8");
-    res.json({ name, content });
-  } catch {
+  
+  // Validate that the receipt name is in our pre-loaded list to prevent path traversal
+  if (!RECEIPT_CONTENTS.hasOwnProperty(name)) {
     res.status(404).json({ error: "receipt not found" });
+    return;
   }
+  
+  res.json({ name, content: RECEIPT_CONTENTS[name] });
 });
 
 app.get("/api/diagnostics", async (req: Request, res: Response) => {
