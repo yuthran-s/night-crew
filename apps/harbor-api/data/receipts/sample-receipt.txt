@@ -1,0 +1,5 @@
+HARBOR_RECEIPT
+vessel: MV North Star
+dock: 7
+cargo: espresso beans
+status: cleared

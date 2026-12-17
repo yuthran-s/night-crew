@@ -1,0 +1,15 @@
+node_modules/
+node_modules
+dist/
+.env
+.env.*
+!.env.example
+.night-crew/
+coverage/
+*.tsbuildinfo
+.DS_Store
+apps/harbor-api/data/runtime/
+reports/demo-*.mp4
+runs/demo-*/
+# Worktrees symlink the root dependencies into place; keep git clean.
+apps/harbor-api/node_modules

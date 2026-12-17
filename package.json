@@ -1,0 +1,38 @@
+{
+  "name": "night-crew",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Evidence-gated overnight security remediation crew built with Tirion and Omega.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test apps/harbor-api/test/*.test.ts packages/crew/test/*.test.ts",
+    "test:behavior": "node --import tsx --test apps/harbor-api/test/behavior.test.ts",
+    "test:security": "node --import tsx --test apps/harbor-api/test/security.test.ts",
+    "start:harbor": "node --import tsx apps/harbor-api/src/server.ts",
+    "sonar:status": "node --import tsx packages/crew/src/cli.ts sonar-status",
+    "verify": "node --import tsx packages/crew/src/cli.ts verify",
+    "shift": "node --import tsx packages/crew/src/cli.ts shift",
+    "patrol": "node --import tsx packages/crew/src/cli.ts patrol",
+    "report": "node --import tsx packages/crew/src/cli.ts report",
+    "drill": "node --import tsx packages/crew/src/cli.ts drill",
+    "smoke:omega": "node --import tsx packages/crew/src/cli.ts smoke-omega"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "1.4.2",
+    "@future-agi/omega-memory": "1.4.2",
+    "@future-agi/omega-sdk": "1.4.2",
+    "express": "4.21.2"
+  },
+  "devDependencies": {
+    "@types/express": "4.17.21",
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

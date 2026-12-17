@@ -1,0 +1,2 @@
+HARBOR_INTERNAL_ONLY
+This file sits outside the receipts directory and must never be readable by receipt clients.
