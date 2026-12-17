@@ -95,16 +95,7 @@ app.post("/api/webhooks/preview", async (req: Request, res: Response) => {
 
 app.get("/greet", (req: Request, res: Response) => {
   const name = typeof req.query.name === "string" ? req.query.name : "sailor";
-  res.type("html").send(`<!doctype html>
-<html lang="en">
-  <head><meta charset="utf-8"><title>Harbor Notes</title></head>
-  <body>
-    <main>
-      <h1>Hello, ${name}!</h1>
-      <p>Fair winds and calm tides.</p>
-    </main>
-  </body>
-</html>`);
+  res.set("Content-Type", "text/plain").send(`Hello, ${name}!\nFair winds and calm tides.`);
 });
 
 app.post("/api/reports/calculate", (req: Request, res: Response) => {
