@@ -78,6 +78,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): CrewConfig {
   const stateDir = path.resolve(repoRoot, env.NIGHT_CREW_STATE_DIR ?? ".night-crew");
   const runsDir = path.resolve(repoRoot, env.NIGHT_CREW_RUNS_DIR ?? "runs");
   const reportsDir = path.resolve(repoRoot, env.NIGHT_CREW_REPORTS_DIR ?? "reports");
+  let hostUrl = env.SONAR_HOST_URL ?? "https://sonarcloud.io";
+  while (hostUrl.endsWith("/")) hostUrl = hostUrl.slice(0, -1);
   return {
     repoRoot,
     stateDir,
@@ -90,7 +92,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): CrewConfig {
     activePath: path.join(stateDir, "active.json"),
     omegaModel: env.OMEGA_MODEL ?? "ollama:qwen3-coder:30b",
     sonar: {
-      hostUrl: (env.SONAR_HOST_URL ?? "https://sonarcloud.io").replace(/\/+$/, ""),
+      hostUrl,
       organization: env.SONAR_ORGANIZATION ?? "yuthran-s",
       projectKey: env.SONAR_PROJECT_KEY ?? "yuthran-s_night-crew",
       token: env.SONAR_TOKEN ?? "",

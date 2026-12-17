@@ -35,7 +35,26 @@ export function atomicWriteJson(filePath: string, value: unknown): void {
 }
 
 export function safeFileToken(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "case";
+  let output = "";
+  let previousWasDash = false;
+  for (const char of value.toLowerCase()) {
+    const allowed =
+      (char >= "a" && char <= "z") ||
+      (char >= "0" && char <= "9") ||
+      char === "." ||
+      char === "_" ||
+      char === "-";
+    if (allowed) {
+      output += char;
+      previousWasDash = char === "-";
+    } else if (!previousWasDash) {
+      output += "-";
+      previousWasDash = true;
+    }
+  }
+  while (output.startsWith("-")) output = output.slice(1);
+  while (output.endsWith("-")) output = output.slice(0, -1);
+  return output.length > 0 ? output : "case";
 }
 
 export class CrewLog {

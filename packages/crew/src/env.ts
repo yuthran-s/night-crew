@@ -5,15 +5,30 @@ import path from "node:path";
 export function loadDotEnv(repoRoot: string): void {
   const envPath = path.join(repoRoot, ".env");
   if (!existsSync(envPath)) return;
-  const lines = readFileSync(envPath, "utf8").split(/\r?\n/);
+  const lines = readFileSync(envPath, "utf8").split("\n");
   for (const rawLine of lines) {
-    const line = rawLine.trim();
+    let line = rawLine.trim();
     if (line.length === 0 || line.startsWith("#")) continue;
-    const match = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
-    if (!match) continue;
-    const key = match[1];
-    if (key === undefined || process.env[key] !== undefined) continue;
-    let value = match[2] ?? "";
+    if (line.startsWith("export ")) line = line.slice("export ".length).trimStart();
+    const equals = line.indexOf("=");
+    if (equals <= 0) continue;
+    const key = line.slice(0, equals).trim();
+    if (key.length === 0) continue;
+    let validKey = true;
+    for (let index = 0; index < key.length; index += 1) {
+      const char = key.charAt(index);
+      const valid =
+        (char >= "A" && char <= "Z") ||
+        (char >= "a" && char <= "z") ||
+        char === "_" ||
+        (index > 0 && char >= "0" && char <= "9");
+      if (!valid) {
+        validKey = false;
+        break;
+      }
+    }
+    if (!validKey || process.env[key] !== undefined) continue;
+    let value = line.slice(equals + 1).trim();
     if (
       (value.startsWith('"') && value.endsWith('"')) ||
       (value.startsWith("'") && value.endsWith("'"))

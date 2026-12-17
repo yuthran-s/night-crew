@@ -128,7 +128,9 @@ export class SonarClient {
   private readonly dryRun: boolean;
 
   constructor(options: SonarClientOptions) {
-    this.hostUrl = options.hostUrl.replace(/\/+$/, "");
+    let hostUrl = options.hostUrl;
+    while (hostUrl.endsWith("/")) hostUrl = hostUrl.slice(0, -1);
+    this.hostUrl = hostUrl;
     this.organization = options.organization;
     this.projectKey = options.projectKey;
     this.token = options.token;

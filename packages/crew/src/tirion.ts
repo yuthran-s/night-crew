@@ -128,7 +128,9 @@ export async function prepareWorktree(config: CrewConfig, candidate: CandidateDe
 async function listChangedFiles(worktreePath: string): Promise<string[]> {
   const tracked = requireGit(await git(worktreePath, ["diff", "--name-only"]), "list modified files");
   const untracked = requireGit(await git(worktreePath, ["ls-files", "--others", "--exclude-standard"]), "list untracked files");
-  return [...new Set([...tracked.split("\n"), ...untracked.split("\n")].map((line) => line.trim()).filter(Boolean))].sort();
+  return [...new Set([...tracked.split("\n"), ...untracked.split("\n")].map((line) => line.trim()).filter(Boolean))].sort(
+    (left, right) => left.localeCompare(right),
+  );
 }
 
 function validateChangedFiles(files: string[], candidate: CandidateDefinition): string | null {
@@ -264,8 +266,7 @@ async function runChecks(
   for (const item of commands) {
     const useNpm = item.args[0] === "run";
     const command = useNpm ? "npm" : process.execPath;
-    const args = useNpm ? item.args : item.args;
-    const result = await runCommand(command, args, {
+    const result = await runCommand(command, item.args, {
       cwd: worktreePath,
       timeoutMs: 180_000,
     });
