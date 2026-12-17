@@ -4,10 +4,11 @@ import path from "path";
 import { randomUUID } from "node:crypto";
 import cookieSession from "cookie-session";
 import express, { type Express, type Request, type Response } from "express";
-import { RECEIPTS_DIR } from "./config.js";
+import { RECEIPTS_DIR, PUBLIC_DIR } from "./config.js";
 import { isAdminRequest } from "./security/adminKey.js";
-import { readPublicAsset } from "./services/assetStore.js";
 import { evaluateFormula } from "./services/formula.js";
+
+const ASSET_ALLOWLIST: Record<string, true> = { "welcome.txt": true };
 
 const AUDIT_EVENTS = [
   { id: 1, event: "manifest.imported", vessel: "MV North Star" },
@@ -127,12 +128,13 @@ app.get("/api/admin/audit", (req: Request, res: Response) => {
 
 app.get("/api/assets/:name", (req: Request, res: Response) => {
   const name = req.params.name;
-  if (typeof name !== "string" || name.length === 0) {
-    res.status(400).json({ error: "asset name is required" });
+  if (typeof name !== "string" || ASSET_ALLOWLIST[name] !== true) {
+    res.status(404).json({ error: "asset not found" });
     return;
   }
   try {
-    const content = readPublicAsset(name);
+    const assetPath = path.join(PUBLIC_DIR, name);
+    const content = readFileSync(assetPath, "utf8");
     res.type("text/plain").send(content);
   } catch {
     res.status(404).json({ error: "asset not found" });
